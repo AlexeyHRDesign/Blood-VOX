@@ -1,7 +1,7 @@
 <h1 align="center">Blood VOX</h1>
 <p align="center"><strong>Offline dictation for Windows, written in Blood.</strong><br>
 English · Russian · Ukrainian</p>
-<p align="center"><a href="https://github.com/AlexeyHRDesign/Blood-VOX/releases/download/v0.3.1/VOX-Blood-D3D12-0.3.1-Windows-x64.zip"><strong>Download for Windows x64</strong></a> &nbsp; · &nbsp; v0.3.1 &nbsp; · &nbsp; 34.9 MiB &nbsp; · &nbsp; <a href="#quick-start">Quick start</a></p>
+<p align="center"><a href="https://github.com/AlexeyHRDesign/Blood-VOX/releases/download/v0.3.2/VOX-Blood-D3D12-0.3.2-Windows-x64.zip"><strong>Download for Windows x64</strong></a> &nbsp; · &nbsp; v0.3.2 &nbsp; · &nbsp; 34.9 MiB &nbsp; · &nbsp; <a href="#quick-start">Quick start</a></p>
 
 ![VOX transcribes a sentence in its built-in editor while the middle mouse button is held down.](media/quick-start.gif)
 
@@ -32,7 +32,7 @@ If you already use the middle button to pan in a 3D viewport, pick a keyboard sh
 
 In Windows 11 File Explorer, press **Ctrl+L** or click the empty part of the address bar before dictating. If the current path is selected, VOX waits until you finish before replacing it. Press **Enter** yourself to navigate.
 
-Closing the window leaves VOX running in the tray. To quit, use the tray menu.
+Close the window to keep VOX in the tray with the speech model ready. If you use a keyboard shortcut, VOX leaves the mouse alone. With the middle button, VOX checks for a text field when you switch windows or move focus. To quit, use the tray menu.
 
 ## While you speak
 

@@ -27,7 +27,7 @@ struct App {
  view:Canvas=Canvas {}, meter_view:Canvas=Canvas {}, logo:Vec<u8> = [],
  h:u64=0, panel:u64=0, rich:bool=false, edit:u64=0, hud:u64=0, term:u64=0, variants:u64=0, search:u64=0, font:u64=0,
  cfg:Settings=Settings {}, page:i32=1, phase:i32=0, engine:i32=11, status:i32=45,
- hover:i32=0, press:i32=0, preview:bool=false, binding:bool=false, dirty:bool=true, ico:u64=0, tray:bool=false, checked:u64=0, probe_focus:u64=0, mouse:bool=false, device_name:str="",
+ hover:i32=0, press:i32=0, preview:bool=false, binding:bool=false, dirty:bool=true, ico:u64=0, tray:bool=false, checked:u64=0, idle:Idle=Idle {}, mouse:bool=false, device_name:str="",
  demo:bool=false, testing:bool=false, ready:bool=false, scale:f32=1.0, ox:i32=0, oy:i32=0,
  hits:Vec<Target> = [], icons:Vec<Tabler> = [], devices:Vec<str> = [],
  root:str="", profile:str="", lex:Lex=Lex {}, sound:Sound=Sound {}, last:str="", key:i32=0,

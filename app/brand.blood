@@ -38,7 +38,7 @@ fn stamp(root:str)->bool needs {Win,std.sys.Fs} {
 fn verify(mut a:App)->str needs {Win,std.sys.Fs} {
  a.demo=true
  let h=Win.GetModuleHandleW(0)
- if Win.GetProcAddress(h,b"vox_hud\0")==0 || Win.GetProcAddress(h,b"vox_proc\0")==0 || Win.GetProcAddress(h,b"vox_middle\0")==0 {return "missing callbacks"}
+ if Win.GetProcAddress(h,b"vox_focus\0")==0 || Win.GetProcAddress(h,b"vox_hud\0")==0 || Win.GetProcAddress(h,b"vox_proc\0")==0 || Win.GetProcAddress(h,b"vox_middle\0")==0 {return "missing callbacks"}
  let ico=Win.LoadImageW(h,1,1,0,0,64)
  if ico==0 {return "missing icon"}
  Win.DestroyIcon(ico)

@@ -1,0 +1,79 @@
+namespace vox
+
+// One UI-thread owner for the activity clock and the two out-of-context
+// Windows subscriptions. Mode 0 sleeps, 1 watches application rules only,
+// 2 also tracks editable focus for middle-button activation.
+struct Idle {
+ mode:i32=-1, interval:u32=0, refresh:bool=false,
+ callback:u64=0, foreground:u64=0, focus:u64=0, change:u64=0
+}
+fn watch_mode(ready:bool,middle:bool,rules:bool)->i32 {
+ if !ready {0}else if middle {2}else if rules {1}else{0}
+}
+fn activity_interval(active:bool,meter:bool)->u32 {
+ if active {28}else if meter {1850}else{0}
+}
+fn arm_mouse(a:App,top:u64) needs {Win} {
+ if Win.GetPropA(a.h,b"eligible\0")==top {return}
+ Win.SetPropA(a.h,b"eligible\0",top)
+ if a.idle.change!=0 {let _=Win.SetEvent(a.idle.change)}
+}
+fn stop_watching(mut a:App) needs {Win} {
+ Win.KillTimer(a.h,3)
+ if a.idle.foreground!=0 {Win.UnhookWinEvent(a.idle.foreground);a.idle.foreground=0}
+ if a.idle.focus!=0 {Win.UnhookWinEvent(a.idle.focus);a.idle.focus=0}
+}
+fn refresh_input(mut a:App,settle:bool) needs {Win,Com} {
+ let top=Win.GetForegroundWindow()
+ if !a.prefs.rules.is_empty() || a.suspended {update_binding(mut a,top)}
+ if a.idle.mode==2 {
+    a.top=top
+    a.forced=a.rule_mode==1
+    let input=if top!=0 && a.rule_mode==0 {input_target(a)}else{InputTarget {}}
+    let allowed=top!=0 && (a.rule_mode==1 || input.field!=0 || !input.runtime.is_empty())
+    arm_mouse(a,if allowed {top}else{0})
+ }
+ // Retry once after focus settles. Periodic checks are reserved for failed
+ // Windows subscriptions or a shortcut that another app still owns.
+ let fallback=a.idle.foreground==0 || (a.idle.mode==2 && a.idle.focus==0) || (a.suspended && a.rule_mode!=2)
+ if fallback || (settle && a.idle.mode==2) {
+    let _=Win.SetTimer(a.h,3,if fallback {500}else{150},0)
+ }
+}
+fn schedule_input(mut a:App) needs {Win,Com} {
+ let preview=a.preview && Win.IsWindowVisible(a.h)!=0 && Win.IsIconic(a.h)==0
+ let interval=activity_interval(a.phase!=0 || preview,a.meter_view.gpu!=0)
+ if interval!=a.idle.interval {
+    if interval==0 {Win.KillTimer(a.h,1)}
+    else {let _=Win.SetTimer(a.h,1,interval,0)}
+    a.idle.interval=interval
+ }
+ let ready= !a.testing && a.cfg.enabled==1 && a.engine==10 && a.phase==0 && !a.binding
+ let mode=watch_mode(ready,a.key==4,!a.prefs.rules.is_empty() || a.suspended)
+ if mode!=a.idle.mode {
+    stop_watching(mut a)
+    a.idle.mode=mode
+    if mode!=0 && a.idle.callback!=0 {
+        a.idle.foreground=Win.SetWinEventHook(3,3,0,a.idle.callback,0,0,0)
+        if mode==2 {a.idle.focus=Win.SetWinEventHook(0x8005,0x8005,0,a.idle.callback,0,0,0)}
+    }
+    a.idle.refresh=true
+ }
+ if interval==28 && a.phase==1 && a.source==1 && a.cfg.toggle_shortcut {
+    arm_mouse(a,a.top)
+ }else if mode!=2 && a.idle.refresh {arm_mouse(a,0)}
+ if a.idle.refresh {
+    a.idle.refresh=false
+    if mode!=0 {refresh_input(mut a,true)}
+ }
+}
+
+test "tray sleeps unless an active session or a meter needs a timer" {
+ assert activity_interval(false,false)==0
+ assert activity_interval(true,false)==28
+ assert activity_interval(false,true)==1850
+ assert watch_mode(true,false,false)==0
+ assert watch_mode(true,false,true)==1
+ assert watch_mode(true,true,false)==2
+ assert watch_mode(false,true,true)==0
+}

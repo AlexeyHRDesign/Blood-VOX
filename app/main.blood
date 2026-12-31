@@ -90,20 +90,24 @@ fn window_loop(mut a:App,c:Client,module:u64,device:u64,hidden:bool) needs {Win,
     a.tray_retries=15
     if Win.SetTimer(a.h,2,1000,0)==0 {a.tray_retries=0;request_open(mut a)}
  }
- let _=Win.SetTimer(a.h,1,28,0)
+ a.idle.callback=Win.GetProcAddress(module,b"vox_focus\0")
  let h=a.h
  let quit=if a.testing {0u64}else{Win.CreateEventW(0,1,0,0)}
- if !a.testing && quit==0 {a.status=42}
+ let change=if quit==0 {0u64}else{Win.CreateEventW(0,0,0,0)}
+ a.idle.change=change
+ if !a.testing && change==0 {a.status=42}
  scope {
-    let mouse=fork {if quit!=0 {mouse_loop(h,module,quit)}}
+    let mouse=fork {if change!=0 {mouse_loop(h,module,quit,change)}}
     loop {
         if a.reopen {
             if !resume_window(mut a,c) {break}
         }else if !pump(mut a,c) {break}
     }
+    stop_watching(mut a)
     if quit!=0 {let _=Win.SetEvent(quit)}
     std.tasks.Task.join_ok(move mouse)
  }
+ if change!=0 {Win.CloseHandle(change)}
  if quit!=0 {Win.CloseHandle(quit)}
  Win.KillTimer(a.h,1)
  if a.tray_retries>0 {Win.KillTimer(a.h,2)}

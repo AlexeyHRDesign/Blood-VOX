@@ -2,20 +2,32 @@ namespace vox
 
 // Windows delivers WH_MOUSE_LL synchronously to its installing thread, even
 // for pointer motion. Never share that queue with UI Automation or rendering.
-fn mouse_loop(h:u64,module:u64,quit:u64) needs {Win} {
- let hook=Win.SetWindowsHookExW(14,Win.GetProcAddress(module,b"vox_middle\0"),module,0)
- if hook==0 {Win.PostMessageW(h,0x8062,0,0);return}
- defer Win.UnhookWindowsHookEx(hook)
+fn mouse_loop(h:u64,module:u64,quit:u64,change:u64) needs {Win} {
+ let callback=Win.GetProcAddress(module,b"vox_middle\0")
+ let hook=0u64
  let m=Msg {}
  loop {
     // A signaled stop event wins over new input, including during shutdown.
     // QS_ALLINPUT | MWMO_INPUTAVAILABLE lets PeekMessage service sent hooks.
-    let wake=Win.MsgWaitForMultipleObjectsEx(1,[quit],std.u32.MAX,0x04ff,4)
-    if wake==0 {return}
-    if wake!=1 {Win.PostMessageW(h,0x8062,0,0);return}
+    let wake=Win.MsgWaitForMultipleObjectsEx(2,[quit,change],std.u32.MAX,0x04ff,4)
+    if wake==0 {break}
+    if wake==1 {
+        // Keep the matching button-up even if the field lost focus meanwhile.
+        let needed=Win.GetPropA(h,b"eligible\0")!=0 || Win.GetPropA(h,b"holding\0")!=0
+        if needed && hook==0 {
+            hook=Win.SetWindowsHookExW(14,callback,module,0)
+            if hook==0 {Win.PostMessageW(h,0x8062,0,0)}
+        }else if !needed && hook!=0 {
+            Win.UnhookWindowsHookEx(hook)
+            hook=0
+        }
+        continue
+    }
+    if wake!=2 {Win.PostMessageW(h,0x8062,0,0);break}
     if Win.PeekMessageW(mut m,0,0,0,1)!=0 {
-        if m.id==0x12 {return}
+        if m.id==0x12 {break}
         Win.DispatchMessageW(m)
     }
  }
+ if hook!=0 {Win.UnhookWindowsHookEx(hook)}
 }

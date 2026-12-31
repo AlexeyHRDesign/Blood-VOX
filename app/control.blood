@@ -142,13 +142,24 @@ fn handle(mut a:App,c:Client,m:Msg)->bool needs {Win,Com,std.sys.Fs} {
         0x200 | 0x201 | 0x202=>pointer(mut a,c,m)
         0x2a3=>{a.hover=0;a.dirty=true}
         0x8051=>{if (a.testing || m.wp==Win.GetForegroundWindow()) && a.key==4 {shortcut_down(mut a,c,1)};return true}
-        0x8052=>{if a.source==1 && !a.cfg.toggle_shortcut {finish_recording(mut a)};return true}
+        0x8052=>{
+            if a.idle.change!=0 {let _=Win.SetEvent(a.idle.change)}
+            if a.source==1 && !a.cfg.toggle_shortcut {finish_recording(mut a)};return true}
         0x9215=>{if a.press==68 && a.source==4 {stop(mut a,c,true)};a.press=0;a.lex.drag=-1;return true}
         0x8062=>{a.status=42;a.dirty=true;return true}
+        0x8063=>{
+            Win.SetPropA(a.h,b"focus_pending\0",0)
+            a.idle.refresh=true
+            return true
+        }
         0x8061=>return true
         0x8060=>{poll_replies(mut a,c);return true}
         0x113=>{
             if m.wp==1 {tick(mut a,c)}
+            else if m.wp==3 {
+                Win.KillTimer(a.h,3)
+                if a.idle.mode!=0 {refresh_input(mut a,false)}
+            }
             else if m.wp==2 && a.tray_retries>0 {
                 if !a.tray {tray(mut a,false)}
                 a.tray_retries-=1

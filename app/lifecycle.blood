@@ -31,6 +31,7 @@ fn pump(mut a:App,c:Client)->bool needs {Win,Com,std.sys.Fs} {
     paint(mut a)
     overlay(mut a)
  }
+ schedule_input(mut a)
  let m=Msg {}
  if Win.GetMessageW(mut m,0,0,0)<=0 {return false}
  handle(mut a,c,m)

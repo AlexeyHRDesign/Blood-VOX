@@ -99,7 +99,7 @@ fn save_rule(mut a:App,name:str,mode:i32) needs {Win,std.sys.Fs} {
  a.prefs.own_rules=true
  a.rule_top=0
  a.rule_mode=0
- a.checked=0
+ a.idle.refresh=true
  if mode!=0 && (idx<a.rule_first || idx>=a.rule_first+5) {a.rule_first=idx}
  scroll_rules(mut a,0)
  save_preferences(mut a)

@@ -19,10 +19,7 @@ try {
     foreach($pair in @(
        @('if !a.testing && (source==1 || source==2) {','if source==1 || source==2 {'),
        @('let mode=app_mode(a,a.top)','if !a.fixture || a.top!=Win.GetPropA(a.h,b"test_target\0") {return}
-    let mode=app_mode(a,a.top)'),
-       @('if !a.testing && (!a.prefs.rules','if a.fixture && (!a.prefs.rules'),
-       @('if !a.testing && a.phase==0','if a.fixture && a.phase==0'),
-       @('let top=Win.GetForegroundWindow()','let top=if Win.GetForegroundWindow()==Win.GetPropA(a.h,b"test_target\0") {Win.GetForegroundWindow()}else{0u64}')
+    let mode=app_mode(a,a.top)')
     )){
         if(!$s.Contains($pair[0])){throw "Check test shim $($pair[0])"}
         $s=$s.Replace($pair[0],$pair[1])
@@ -41,6 +38,13 @@ try {
        $s=$s.Replace('a.status=status','a.status=status
  if result!="" {let _=std.sys.write_text("${a.root}reference.txt",result) ?? ()}')
     }
+    # The test desktop cannot deliver foreground changes. Restrict the watcher
+    # to the pinned fixture and use a timer there to emulate those changes.
+    $watch="$dir/app/idle.blood"
+    $w=[IO.File]::ReadAllText($watch).Replace('let ready= !a.testing','let ready=a.fixture').Replace('if mode!=0 && a.idle.callback!=0','if !a.testing && mode!=0 && a.idle.callback!=0')
+    $w=$w.Replace('let top=Win.GetForegroundWindow()','let top=if Win.GetForegroundWindow()==Win.GetPropA(a.h,b"test_target\0") {Win.GetForegroundWindow()}else{0u64}')
+    if($Scintilla -or $Live){$w=$w.Replace('Win.GetForegroundWindow()','fixture_top()')}
+    [IO.File]::WriteAllText($watch,$w)
     [IO.File]::WriteAllText($path,$s)
     Copy-Item -LiteralPath 'dist\models\en-ru-uk.tzf','dist\models\silero_vad.onnx' -Destination "$dir\dist\models"
     Copy-Item -LiteralPath build/ru.wav -Destination "$dir\build"

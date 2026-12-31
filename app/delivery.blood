@@ -82,7 +82,7 @@ fn deliver(mut a:App,value:str,cancel:bool)->bool needs {Win,Com} {
 }
 fn finish_recording(mut a:App) needs {Win} {
  if a.phase!=1 {return}
- if a.source==1 {Win.SetPropA(a.h,b"eligible\0",0)}
+ if a.source==1 {arm_mouse(a,0)}
  a.phase=2
  a.status=16
  a.dirty=true
@@ -163,7 +163,7 @@ fn stop(mut a:App,c:Client,cancel:bool) needs {Win,Com,std.sys.Fs} {
  }
 }
 fn complete(mut a:App,result:str,status:i32) needs {Win,Com,std.sys.Fs} {
- if a.source==1 {Win.SetPropA(a.h,b"eligible\0",0)}
+ if a.source==1 {arm_mouse(a,0)}
  if !a.testing {Win.UnregisterHotKey(a.h,2)}
  a.phase=2
  a.status=status
@@ -187,26 +187,6 @@ fn tick(mut a:App,c:Client) needs {Win,Com,std.sys.Fs} {
  if a.phase==2 {stop(mut a,c,false);overlay(mut a);return}
  if a.meter_view.gpu!=0 && a.phase==0 && (!a.preview || Win.IsWindowVisible(a.h)==0 || Win.IsIconic(a.h)!=0) && Win.GetTickCount64()-a.hud_last>1800 {
     release_meter(mut a)
- }
- if !a.testing && (!a.prefs.rules.is_empty() || a.suspended) {update_binding(mut a,Win.GetForegroundWindow())}
- if !a.testing && a.phase==0 && a.cfg.enabled==1 && a.engine==10 && a.key==4 && !a.binding {
-    let now=Win.GetTickCount64()
-    let top=Win.GetForegroundWindow()
-    // Ctrl+L and a breadcrumb click can move focus without a window switch.
-    let focus=if top!=0 && field_class(top)=="cabinetwclass" {focus_handle(top)}else{0u64}
-    if now-a.checked>=220 || top!=a.top || focus!=a.probe_focus {
-        a.probe_focus=focus
-        a.checked=now
-        a.top=top
-        a.forced=a.rule_mode==1
-        let input=if top!=0 && a.rule_mode==0 {input_target(a)}else{InputTarget {}}
-        let allowed=top!=0 && (a.rule_mode==1 || input.field!=0 || !input.runtime.is_empty())
-        Win.SetPropA(a.h,b"eligible\0",if allowed {top}else{0})
-    }
- }else{
-    // The hook must still receive the second click in the original window.
-    let listen=a.phase==1 && a.source==1 && a.cfg.toggle_shortcut
-    Win.SetPropA(a.h,b"eligible\0",if listen {a.top}else{0})
  }
  if a.phase==1 {
     drain(mut a,c,true)

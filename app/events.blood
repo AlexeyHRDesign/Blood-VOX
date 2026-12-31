@@ -78,6 +78,16 @@ pub fn hud_proc(h:u64,msg:u32,wp:u64,lp:u64)->u64 needs {Win} {
     if msg==0x20 && preview {Win.SetCursor(Win.LoadCursorW(0,32646));return 1}
     Win.DefWindowProcW(h,msg,wp,lp)
 }
+// Out-of-context WinEvents arrive on the UI thread. Never query the provider
+// inside the callback. Several focus notifications can describe one click.
+@c_fn("vox_focus")
+pub fn focus_event(hook:u64,event:u32,window:u64,object_id:i32,child:i32,tid:u32,time:u32) needs {Win} {
+    let h=Win.FindWindowA(b"VoxBlood.D3D12.Settings.1\0",0)
+    if h!=0 && Win.GetPropA(h,b"focus_pending\0")==0 {
+        Win.SetPropA(h,b"focus_pending\0",1)
+        Win.PostMessageW(h,0x8063,0,0)
+    }
+}
 @c_fn("vox_middle")
 pub fn middle(code:i32,wp:u64,lp:u64)->u64 needs {Win} {
     if code==0 && (wp==519 || wp==520) {

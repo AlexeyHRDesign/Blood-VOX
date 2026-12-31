@@ -1,6 +1,6 @@
 # Make a Blood VOX mod
 
-**Windows x64 · 0.3.1** · [Example pack](../examples/mods) · [Agent instructions](../AGENTS.md) · [На русском](MODS.ru.md)
+**Windows x64 · 0.3.2** · [Example pack](../examples/mods) · [Agent instructions](../AGENTS.md) · [На русском](MODS.ru.md)
 
 A mod is a set of files next to `VoxBlood.exe`. VOX reads colors, text, icons and a short sound. It does not execute scripts or load DLLs from this folder. You can ship a single file.
 

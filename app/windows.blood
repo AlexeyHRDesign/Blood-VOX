@@ -155,6 +155,8 @@ shareable extern service Win {
     fn SetEvent(event:u64)->i32 = "SetEvent"
     fn MsgWaitForMultipleObjectsEx(count:u32,@ptr handles:[u64],timeout:u32,mask:u32,flags:u32)->u32 = "MsgWaitForMultipleObjectsEx"
     fn PeekMessageW(mut msg:Msg,h:u64,lo:u32,hi:u32,remove:u32)->i32 = "PeekMessageW"
+    fn SetWinEventHook(first:u32,last:u32,module:u64,callback:u64,pid:u32,tid:u32,flags:u32)->u64 = "SetWinEventHook"
+    fn UnhookWinEvent(hook:u64) = "UnhookWinEvent"
     fn SetWindowsHookExW(p0: i32, p1: u64, p2: u64, p3: u32) -> u64 = "SetWindowsHookExW"
     fn UnhookWindowsHookEx(p0: u64) = "UnhookWindowsHookEx"
     fn ClientToScreen(h:u64,@ptr mut pt:[i32])->i32 = "ClientToScreen"
