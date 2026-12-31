@@ -192,7 +192,10 @@ fn tick(mut a:App,c:Client) needs {Win,Com,std.sys.Fs} {
  if !a.testing && a.phase==0 && a.cfg.enabled==1 && a.engine==10 && a.key==4 && !a.binding {
     let now=Win.GetTickCount64()
     let top=Win.GetForegroundWindow()
-    if now-a.checked>=220 || top!=a.top {
+    // Ctrl+L and a breadcrumb click can move focus without a window switch.
+    let focus=if top!=0 && field_class(top)=="cabinetwclass" {focus_handle(top)}else{0u64}
+    if now-a.checked>=220 || top!=a.top || focus!=a.probe_focus {
+        a.probe_focus=focus
         a.checked=now
         a.top=top
         a.forced=a.rule_mode==1

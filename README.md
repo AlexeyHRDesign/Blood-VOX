@@ -1,7 +1,7 @@
 <h1 align="center">Blood VOX</h1>
 <p align="center"><strong>Offline dictation for Windows, written in Blood.</strong><br>
 English · Russian · Ukrainian</p>
-<p align="center"><a href="https://github.com/AlexeyHRDesign/Blood-VOX/releases/download/v0.3.0/VOX-Blood-D3D12-0.3.0-Windows-x64.zip"><strong>Download for Windows x64</strong></a> &nbsp; · &nbsp; v0.3.0 &nbsp; · &nbsp; 34.9 MiB &nbsp; · &nbsp; <a href="#quick-start">Quick start</a></p>
+<p align="center"><a href="https://github.com/AlexeyHRDesign/Blood-VOX/releases/download/v0.3.1/VOX-Blood-D3D12-0.3.1-Windows-x64.zip"><strong>Download for Windows x64</strong></a> &nbsp; · &nbsp; v0.3.1 &nbsp; · &nbsp; 34.9 MiB &nbsp; · &nbsp; <a href="#quick-start">Quick start</a></p>
 
 ![VOX transcribes a sentence in its built-in editor while the middle mouse button is held down.](media/quick-start.gif)
 
@@ -29,6 +29,8 @@ I built Blood VOX as a personal experiment. I wanted to see how far I could get 
 3. Click in **Try dictation** or in your editor. Hold the **middle mouse button** and say "Let's move the design review to Thursday morning." Release to finish or press **Esc** to cancel.
 
 If you already use the middle button to pan in a 3D viewport, pick a keyboard shortcut under **General**. In **Press** mode, tap once to start and again to finish. **Hold** is the default.
+
+In Windows 11 File Explorer, press **Ctrl+L** or click the empty part of the address bar before dictating. If the current path is selected, VOX waits until you finish before replacing it. Press **Enter** yourself to navigate.
 
 Closing the window leaves VOX running in the tray. To quit, use the tray menu.
 

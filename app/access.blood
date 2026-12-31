@@ -62,10 +62,24 @@ fn writable(item:u64,forced:bool)->bool needs {Win,Com} {
  Win.VariantClear(mut v)
  ok
 }
+fn explorer_edit(role:i32,offscreen:i32,pid:i32,owner:u32)->bool {
+ role==50004 && offscreen==0 && pid>0 && pid.to_u32()==owner
+}
 fn accessible_id(a:App)->Vec<i32> needs {Win,Com} {
  if a.automation==0 || a.top==a.h || Win.GetForegroundWindow()!=a.top {return []}
  let item=object(a.automation,8)
  defer release(item)
+ if field_class(a.top)=="cabinetwclass" {
+    let f=focused_field(a.top)
+    if f==0 {return []}
+    if field_class(f)=="inputsitewindowclass" {
+        let owner=0u32
+        let _=Win.GetWindowThreadProcessId(a.top,mut owner)
+        if !explorer_edit(number(item,21),number(item,38),number(item,20),owner) {return []}
+        if !writable(item,false) {return []}
+        return runtime_id(item)
+    }
+ }
  if !writable(item,a.forced) {return []}
  runtime_id(item)
 }

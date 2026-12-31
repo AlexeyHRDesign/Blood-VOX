@@ -1,14 +1,23 @@
 namespace vox
 
 struct InputTarget {field:u64=0, sci:Vec<u64> = [], runtime:Vec<i32> = []}
-fn focused_field(top:u64)->u64 needs {Win} {
+fn focus_handle(top:u64)->u64 needs {Win} {
  if top==0 || top!=Win.GetForegroundWindow() {return 0}
  let info=Vec.filled<u64>(9,0)
  info[0]=72
  let tid=Win.GetWindowThreadProcessId2(top,0)
  if tid==0 || Win.GetGUIThreadInfo(tid,mut info)==0 {return 0}
- let f=info[2]
- if f==0 || Win.IsWindowEnabled(f)==0 || Win.IsWindowVisible(f)==0 || Win.GetAncestor(f,2)!=top {return 0}
+ info[2]
+}
+// Explorer hosts its visible XAML editor behind a hidden input proxy.
+// Never send edit messages to the proxy. Only its focused UIA edit may qualify.
+fn explorer_proxy(owner:str,child:str)->bool {
+ owner=="cabinetwclass" && child=="inputsitewindowclass"
+}
+fn focused_field(top:u64)->u64 needs {Win} {
+ let f=focus_handle(top)
+ if f==0 || Win.IsWindowEnabled(f)==0 || Win.GetAncestor(f,2)!=top {return 0}
+ if Win.IsWindowVisible(f)==0 && !explorer_proxy(field_class(top),field_class(f)) {return 0}
  f
 }
 fn field_class(f:u64)->str needs {Win} {
@@ -60,4 +69,15 @@ fn valid(a:App)->bool needs {Win,Com} {
  let name=field_class(a.target)
  if !a.sci.is_empty() {return name=="scintilla" && sci_state(a.target)==a.sci && focused_field(a.top)==a.target}
  (name=="edit" || name.starts_with("richedit")) && writable_edit(a.target)
+}
+
+test "Explorer proxy accepts only a visible UIA edit from its own process" {
+ assert explorer_proxy("cabinetwclass","inputsitewindowclass")
+ assert !explorer_proxy("cabinetwclass","edit")
+ assert !explorer_proxy("other","inputsitewindowclass")
+ assert explorer_edit(50004,0,42,42)
+ assert !explorer_edit(50031,0,42,42)
+ assert !explorer_edit(50004,1,42,42)
+ assert !explorer_edit(50004,0,99,42)
+ assert !explorer_edit(50004,0,-1,42)
 }

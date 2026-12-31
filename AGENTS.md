@@ -1,6 +1,6 @@
 # Making Blood VOX mods with a coding agent
 
-These instructions apply to mod requests for Blood VOX 0.3.0 on Windows. For application development, start with [BUILD.md](BUILD.md).
+These instructions apply to mod requests for Blood VOX 0.3.1 on Windows. For application development, start with [BUILD.md](BUILD.md).
 
 1. Read [the modding guide](docs/MODS.md) and inspect [the example pack](examples/mods). Choose the smallest set of data files that implements the request. If it requires a new action, shortcut or executable code, explain the limitation before proposing an app change.
 2. Work in a new folder such as `build/my-pack/mods/`. Keep every supported file directly under its category. Avoid an extra pack-name folder inside `mods`. Do not change the app, bundled examples, installed mods or user profile to create a pack.
@@ -10,4 +10,4 @@ These instructions apply to mod requests for Blood VOX 0.3.0 on Windows. For app
 
 ## Example request
 
-> Make a Blood VOX 0.3.0 mod called Night Shift. Use a dark navy panel and a mint accent. Add “FrameForge” with “frame forge” as a spoken variant. Keep the existing interface language. Stage the pack separately, preview it against the default app, and tell me how to install and remove it. Leave my current installation untouched.
+> Make a Blood VOX 0.3.1 mod called Night Shift. Use a dark navy panel and a mint accent. Add “FrameForge” with “frame forge” as a spoken variant. Keep the existing interface language. Stage the pack separately, preview it against the default app, and tell me how to install and remove it. Leave my current installation untouched.
