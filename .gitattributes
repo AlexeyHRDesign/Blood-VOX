@@ -1,0 +1,3 @@
+/dist/** -text
+/media/*.gif binary
+/media/*.png binary
