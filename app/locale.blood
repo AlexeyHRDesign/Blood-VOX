@@ -1,5 +1,5 @@
 namespace vox
-const LAST_LABEL:u64=175
+const LAST_LABEL:u64=194
 
 fn tr(language: i32, id: i32) -> str {
     match id {
@@ -178,6 +178,25 @@ fn tr(language: i32, id: i32) -> str {
         174 => match language { 1 => "Copy last result", 2 => "Скопіювати результат", _ => "Скопировать результат" }
         175 => match language { 1 => "No text field. Copy the result from the tray.", 2 => "Немає поля вводу. Скопіюйте результат із трея.", _ => "Нет поля ввода. Скопируйте результат из трея." }
         173 => match language { 1 => "Add an app to change how dictation works there.", 2 => "Додайте програму, щоб змінити режим диктування.", _ => "Добавьте приложение, чтобы изменить режим диктовки." }
+        176 => match language { 1 => "About", 2 => "Про програму", _ => "О программе" }
+        177 => match language { 1 => "Version", 2 => "Версія", _ => "Версия" }
+        178 => match language { 1 => "Contact", 2 => "Пошта", _ => "Почта" }
+        179 => match language { 1 => "Updates", 2 => "Оновлення", _ => "Обновления" }
+        180 => match language { 1 => "Download updates automatically", 2 => "Завантажувати оновлення автоматично", _ => "Скачивать обновления автоматически" }
+        181 => match language { 1 => "Check for updates", 2 => "Перевірити оновлення", _ => "Проверить обновления" }
+        182 => match language { 1 => "Checking GitHub…", 2 => "Перевіряємо GitHub…", _ => "Проверяем GitHub…" }
+        183 => match language { 1 => "You’re up to date", 2 => "Встановлено останню версію", _ => "Установлена последняя версия" }
+        184 => match language { 1 => "Couldn’t check GitHub", 2 => "Не вдалося перевірити GitHub", _ => "Не удалось проверить GitHub" }
+        185 => match language { 1 => "Ready to install", 2 => "Готово до встановлення", _ => "Готово к установке" }
+        186 => match language { 1 => "Install and restart", 2 => "Оновити й перезапустити", _ => "Обновить и перезапустить" }
+        187 => match language { 1 => "Download failed", 2 => "Помилка завантаження", _ => "Ошибка загрузки" }
+        188 => match language { 1 => "Update failed", 2 => "Не вдалося оновити", _ => "Не удалось обновить" }
+        189 => match language { 1 => "Updates via GitHub", 2 => "Оновлення з GitHub", _ => "Обновления с GitHub" }
+        190 => match language { 1 => "VOX checks GitHub at startup, at most once a day. You choose when to install and restart.", 2 => "VOX перевіряє GitHub під час запуску раз на добу. Ви обираєте, коли встановити оновлення й перезапустити VOX.", _ => "VOX проверяет GitHub при запуске раз в сутки. Вы выбираете, когда установить обновление и перезапустить VOX." }
+        191 => match language { 1 => "Downloading update…", 2 => "Завантажуємо оновлення…", _ => "Скачиваем обновление…" }
+        192 => match language { 1 => "Couldn’t open link", 2 => "Не вдалося відкрити посилання", _ => "Не удалось открыть ссылку" }
+        193 => match language { 1 => "Check for updates manually. When a new version is available, VOX downloads it and waits for you to install it.", 2 => "Перевіряйте оновлення вручну. Якщо є нова версія, VOX завантажить її та зачекає на встановлення.", _ => "Проверяйте обновления вручную. Если есть новая версия, VOX скачает её и дождётся команды на установку." }
+        194 => match language { 1 => "Restarting will clear the text in Try dictation. Restart now?", 2 => "Після перезапуску текст у редакторі зникне. Перезапустити зараз?", _ => "При перезапуске текст в редакторе VOX исчезнет. Перезапустить сейчас?" }
         _ => ""
     }
 }

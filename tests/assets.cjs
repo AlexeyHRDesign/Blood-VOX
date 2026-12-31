@@ -1,5 +1,8 @@
 const fs=require("node:fs"),{Resvg}=require("../tools/node_modules/@resvg/resvg-js")
 fs.mkdirSync('build/assets',{recursive:true})
+const version=fs.readFileSync('app/package.blood','utf8').match(/version:\s*"(\d+\.\d+\.\d+)"/)?.[1]
+if(!version)throw new Error("Missing package version")
+fs.writeFileSync("build/assets/version.txt",version)
 const icons={0xe720:"microphone",0xe82d:"book-2",0xe765:"keyboard",0xe7f4:"app-window",0xe950:"cpu",
 0xe774:"world",0xe962:"mouse",0xe8c1:"language",0xe8c8:"copy",0xe74d:"trash",0xe70d:"chevron-down"}
 const masks=[]

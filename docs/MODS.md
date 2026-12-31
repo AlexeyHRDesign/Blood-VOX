@@ -1,6 +1,6 @@
 # Make a Blood VOX mod
 
-**Windows x64 · 0.3.2** · [Example pack](../examples/mods) · [Agent instructions](../AGENTS.md) · [На русском](MODS.ru.md)
+**Windows x64 · 0.3.3** · [Example pack](../examples/mods) · [Agent instructions](../AGENTS.md) · [На русском](MODS.ru.md)
 
 A mod is a set of files next to `VoxBlood.exe`. VOX reads colors, text, icons and a short sound. It does not execute scripts or load DLLs from this folder. You can ship a single file.
 
@@ -71,7 +71,7 @@ Use `languages/en.tsv`, `languages/ru.tsv` or `languages/uk.tsv`. Each row has a
 77	My terms
 ```
 
-IDs run from 1 to 175 in this version. Keep the file within 128 KiB and each replacement within 512 UTF-8 bytes. Missing labels retain their built-in text. Check the result in the target language at normal window size. Merge changes by ID when a language file already exists.
+IDs run from 1 to 194 in this version. Keep the file within 128 KiB and each replacement within 512 UTF-8 bytes. Missing labels retain their built-in text. Check the result in the target language at normal window size. Merge changes by ID when a language file already exists.
 
 ### Images and sound
 

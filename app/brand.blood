@@ -10,7 +10,7 @@ fn stamp(root:str)->bool needs {Win,std.sys.Fs} {
  let out=Win.BeginUpdateResourceW(wide(path),0)
  if out==0 {return false}
  let id=101u64
- for file in ["mark.rgba","icons.bin","terms.tsv"] {
+ for file in ["mark.rgba","icons.bin","terms.tsv","version.txt"] {
     let data=read("${root}assets/$file")
     if data.is_empty() || Win.UpdateResourceW(out,10,id,0,data,data.len().to_u32())==0 {
         let _=Win.EndUpdateResourceW(out,1)
@@ -43,6 +43,7 @@ fn verify(mut a:App)->str needs {Win,std.sys.Fs} {
  if ico==0 {return "missing icon"}
  Win.DestroyIcon(ico)
  load_icons(mut a)
+ if version_code(a.release.version)==0 {return "missing version"}
  if a.logo.len()!=65536 || a.icons.len()!=176 {return "missing artwork"}
  load_dict(mut a)
  if a.lex.all.len()!=220 {return "catalog count"}

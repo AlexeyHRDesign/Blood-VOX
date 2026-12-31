@@ -1,0 +1,116 @@
+namespace vox
+
+@derive(std.Json) struct ReleaseAsset {name:str="",size:u64=0,digest:str=""}
+@derive(std.Json) struct GithubRelease {
+ tag_name:str="",draft:bool=true,prerelease:bool=true,assets:Vec<ReleaseAsset> = []
+}
+@derive(std.Json) struct ReleaseInfo {
+ version:str="", digest:str="", size:u64=0, status:i32=184, checked:u64=0
+}
+fn version_code(s:str)->u64 {
+ let parts=s.split(".")
+ if parts.len()!=3 {return 0}
+ let code=0u64
+ for part in parts {
+    if part.len()==0 || part.len()>5 || (part.len()>1 && part.byte(0)==48) {return 0}
+    for i in 0..part.len() {if part.byte(i)<48 || part.byte(i)>57 {return 0}}
+    code=code*100000+(std.num.parse_u64(part) ?? 0)
+ }
+ code
+}
+fn zip_name(v:str)->str {"VOX-Blood-D3D12-$v-Windows-x64.zip"}
+fn latest_info(raw:str,current:str)->ReleaseInfo {
+ let r=std.json.decode<GithubRelease>(raw) catch {_=>return ReleaseInfo {}}
+ if r.draft || r.prerelease || !r.tag_name.starts_with("v") {return ReleaseInfo {}}
+ let v=r.tag_name[1..].clone()
+ if version_code(v)==0 || version_code(current)==0 {return ReleaseInfo {}}
+ if version_code(v)<=version_code(current) {return ReleaseInfo {status:183}}
+ for asset in r.assets {
+    if asset.name==zip_name(v) && asset.size>0 && asset.size<=134217728 && asset.digest.starts_with("sha256:") && asset.digest.len()==71 {
+        return ReleaseInfo {version:v.clone(),digest:asset.digest.clone(),size:asset.size,status:191}
+    }
+ }
+ ReleaseInfo {status:187}
+}
+// Use Windows TLS defaults. Only a validated numeric version enters the URL.
+fn https_get(host:str,path:str,limit:u64)->Vec<u8> needs {Win} {
+ let session=Win.WinHttpOpen(wide("Blood-VOX"),4,0,0,0)
+ if session==0 {return []}
+ defer Win.WinHttpCloseHandle(session)
+ if Win.WinHttpSetTimeouts(session,5000,8000,10000,20000)==0 {return []}
+ let server=Win.WinHttpConnect(session,wide(host),443,0)
+ if server==0 {return []}
+ defer Win.WinHttpCloseHandle(server)
+ let req=Win.WinHttpOpenRequest(server,0,wide(path),0,0,0,0x00800000)
+ if req==0 {return []}
+ defer Win.WinHttpCloseHandle(req)
+ if Win.WinHttpSendRequest(req,0,0,0,0,0,0)==0 || Win.WinHttpReceiveResponse(req,0)==0 {return []}
+ let status=0u32
+ let size=4u32
+ if Win.WinHttpQueryHeaders(req,0x20000013,0,mut status,mut size,0)==0 || status!=200 {return []}
+ let data=std.bytes.Bytes.new()
+ let buf=Vec.filled<u8>(65536,0)
+ loop {
+    let n=0u32
+    if Win.WinHttpReadData(req,mut buf,65536,mut n)==0 {return []}
+    if n==0 {break}
+    if data.len()+n.to_u64()>limit {return []}
+    data.push_bytes(buf[..n.to_u64()])
+ }
+ data.view_of().to_vec()
+}
+fn digest_ok(data:[u8],info:ReleaseInfo)->bool needs {Win} {
+ if data.len()!=info.size || info.size==0 || info.size>134217728 {return false}
+ let algorithm=0u64
+ if Win.BCryptOpenAlgorithmProvider(mut algorithm,wide("SHA256"),0,0)!=0 {return false}
+ defer Win.BCryptCloseAlgorithmProvider(algorithm,0)
+ let hash=Vec.filled<u8>(32,0)
+ if Win.BCryptHash(algorithm,0,0,data,data.len().to_u32(),mut hash,32)!=0 {return false}
+ let hex="0123456789abcdef"
+ let s=std.bytes.Bytes.new()
+ for v in hash {
+    s.push_byte(hex.byte(v.to_u64()/16))
+    s.push_byte(hex.byte(v.to_u64()%16))
+ }
+ let value=s.to_str() ?? ""
+ info.digest=="sha256:$value"
+}
+fn download_zip(dir:str,info:ReleaseInfo)->bool needs {Win,std.sys.Fs} {
+ if version_code(info.version)==0 {return false}
+ let path="/AlexeyHRDesign/Blood-VOX/releases/download/v${info.version}/${zip_name(info.version)}"
+ let data=https_get("github.com",path,info.size)
+ if !digest_ok(data,info) {return false}
+ std.sys.Fs.write("$dir/update.part",data) catch {_=>return false}
+ Win.MoveFileExW(wide("$dir/update.part"),wide("$dir/update.zip"),9)!=0
+}
+fn release_time()->u64 needs {Win} {
+ let now=0u64
+ Win.GetSystemTimeAsFileTime(mut now)
+ now/10000000
+}
+fn github_info(current:str)->ReleaseInfo needs {Win} {
+ let response=https_get("api.github.com","/repos/AlexeyHRDesign/Blood-VOX/releases/latest",1048576)
+ latest_info(std.text.from_utf8_slice(response) ?? "",current)
+}
+fn fetch_release(dir:str,current:str) needs {Win,std.sys.Fs} {
+ let info=github_info(current)
+ info.checked=release_time()
+ if info.status==191 {
+    let _=atomic("$dir/result.json",std.json.encode(info))
+    info.status=if download_zip(dir,info) {185}else{187}
+ }
+ let _=atomic("$dir/result.json",std.json.encode(info))
+}
+
+test "release versions compare numerically and reject unexpected tags" {
+ assert version_code("0.3.10")>version_code("0.3.9")
+ assert version_code("1.0.0")>version_code("0.99.99")
+ for invalid in ["0.3.4-rc1","0.4","../x","0.3.02","0.3.1/","0..1"] {assert version_code(invalid)==0}
+ let release=r#"{"draft":false,"prerelease":false,"tag_name":"v0.3.4","assets":[{"name":"VOX-Blood-D3D12-0.3.4-Windows-x64.zip","size":1024,"digest":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}]}"#
+ assert latest_info(release,"0.3.3").status==191
+ assert latest_info(release,"0.3.4").status==183
+ assert latest_info(release,"0.3.5").status==183
+ assert latest_info(release.replace("false","true"),"0.3.3").status==184
+ assert latest_info(release.replace("sha256:","missing"),"0.3.3").status==187
+ assert latest_info(release.replace("Windows-x64","Linux"),"0.3.3").status==187
+}

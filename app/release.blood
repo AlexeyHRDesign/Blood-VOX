@@ -1,0 +1,97 @@
+namespace vox
+
+struct ReleaseState {
+ version:str="", next:str="", status:i32=189, process:u64=0
+}
+fn release_dir(root:str)->str {"$root.vox-update"}
+fn load_release(dir:str)->ReleaseInfo needs {std.sys.Fs} {
+ let raw=std.sys.Fs.read_text("$dir/result.json") ?? ""
+ std.json.decode<ReleaseInfo>(raw) ?? ReleaseInfo {}
+}
+fn child(exe:str,args:str,dir:str)->u64 needs {Win} {
+ let path=exe.replace("/","\\")
+ let cmd=wide("\"$path\" $args")
+ let si=Vec.filled<u64>(13,0)
+ si[0]=104
+ let pi=Vec.filled<u64>(3,0)
+ if Win.CreateProcessW(wide(path),mut cmd,0,0,0,0x08000000,0,wide(dir.replace("/","\\")),si,mut pi)==0 {return 0}
+ Win.CloseHandle(pi[1])
+ pi[0]
+}
+fn start_release(mut a:App) needs {Win,std.sys.Fs} {
+ if a.testing || a.demo || a.release.process!=0 {return}
+ let dir=release_dir(a.root)
+ let _=Win.CreateDirectoryW(wide(dir),0)
+ a.release.status=188
+ if Win.GetFileAttributesW(wide(dir)) & 0x400 !=0 {return}
+ if !atomic("$dir/result.json",std.json.encode(ReleaseInfo {status:182,checked:release_time()})) {return}
+ let exe=Vec.filled<u16>(32768,0)
+ let _=Win.GetModuleFileNameW(0,mut exe,32768)
+ let h=child(text(exe),"--fetch-release",dir)
+ if h==0 {return}
+ a.release.process=h
+ a.release.status=182
+ let _=Win.SetTimer(a.h,4,350,0)
+}
+fn release_done(mut a:App) needs {Win,std.sys.Fs} {
+ if a.release.process==0 {return}
+ let pending=Win.WaitForSingleObject(a.release.process,0)==258
+ let info=load_release(release_dir(a.root))
+ if pending {
+    if info.status==191 && a.release.status!=191 {a.release.status=191;a.dirty=true}
+    return
+ }
+ Win.KillTimer(a.h,4)
+ Win.CloseHandle(a.release.process)
+ a.release.process=0
+ a.release.status=match info.status {183=>183,185=>185,187=>187,_=>184}
+ a.release.next=info.version.clone()
+ a.dirty=true
+}
+fn restore_release(mut a:App) needs {Win,std.sys.Fs} {
+ let dir=release_dir(a.root)
+ let info=load_release(dir)
+ if (Win.GetFileAttributesW(wide(dir)) & 0x400)==0 {let _=Win.DeleteFileW(wide("$dir/installer.exe"))}
+ if info.status==185 && version_code(info.version)>version_code(a.release.version) && (std.sys.Fs.exists("$dir/update.zip") ?? false) {
+    a.release.status=185
+    a.release.next=info.version.clone()
+    return
+ }
+ let now=release_time()
+ if info.status==188 && info.checked<=now && now-info.checked<86400 {a.release.status=188;return}
+ if a.cfg.auto_download && (info.checked==0 || now<info.checked || now-info.checked>=86400) {start_release(mut a)}
+ else if info.checked!=0 && (info.status==183 || info.status==184 || info.status==187) {a.release.status=info.status}
+}
+fn install_release(mut a:App) needs {Win,std.sys.Fs} {
+ if a.testing || a.demo || a.phase!=0 || a.release.process!=0 {return}
+ if Win.GetWindowTextLengthW(a.edit)>0 && Win.MessageBoxW(a.h,wide(label(a,194)),wide("Blood VOX"),0x134)!=6 {return}
+ if a.phase!=0 {return}
+ let dir=release_dir(a.root)
+ let helper="$dir/installer.exe"
+ a.release.status=188
+ if Win.GetFileAttributesW(wide(dir)) & 0x400 !=0 {return}
+ let exe=Vec.filled<u16>(32768,0)
+ let _=Win.GetModuleFileNameW(0,mut exe,32768)
+ let _=Win.DeleteFileW(wide(helper))
+ if Win.CopyFileW(exe,wide(helper),1)==0 {return}
+ let pid=Win.GetCurrentProcessId()
+ let p=child(helper,"--apply-release $pid",dir)
+ if p==0 {return}
+ Win.CloseHandle(p)
+ Win.PostQuitMessage(0)
+}
+fn release_worker(root:str,args:Vec<str>) needs {Win,std.sys.Fs} {
+ let ver=std.text.from_utf8_slice(packed_bytes(104)) ?? ""
+ if version_code(ver)==0 {return}
+ if args.contains("--fetch-release") {fetch_release(release_dir(root),ver);return}
+ if !root.ends_with("/.vox-update/") || args.len()<2 {return}
+ let pid=std.num.parse_u64(args[args.len()-1]) ?? 0
+ if pid==0 || pid>4294967295 {return}
+ let parent=Win.OpenProcess(0x100000,0,pid.to_u32())
+ if parent!=0 {
+    let done=Win.WaitForSingleObject(parent,20000)
+    Win.CloseHandle(parent)
+    if done!=0 {return}
+ }
+ apply_release(root,ver)
+}

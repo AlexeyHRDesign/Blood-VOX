@@ -3,7 +3,7 @@ namespace vox
 struct Settings {
  ui:i32=0, speech:i32=0, device:i32=0, shortcut:i32=4,
  overlay:i32=1, timer:i32=1, color:i32=0, size:i32=1,
- glass:i32=60, enabled:i32=1, live:i32=1, toggle_shortcut:bool=false
+ glass:i32=60, enabled:i32=1, live:i32=1, toggle_shortcut:bool=false, auto_download:bool=true
 }
 struct Target { id:i32, area:ui.Rect }
 
@@ -16,6 +16,7 @@ test "old settings keep their shortcut and default to hold" {
 }
 struct Tabler { code:i32, size:i32, mask:Vec<u8> }
 struct App {
+ release:ReleaseState=ReleaseState {},
  mods:Mods=Mods {}, prefs:Preferences=Preferences {}, catalog:Catalog=Catalog {},
  drag:HudDrag=HudDrag {}, rule_first:i32=0, rule_note:i32=0,
  suspended:bool=false, forced:bool=false, sci:Vec<u64> = [], rule_top:u64=0, rule_mode:i32=0,

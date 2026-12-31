@@ -17,12 +17,13 @@ fn pick(mut a:App,c:Client,id:i32) needs {Win,Com,std.sys.Fs} {
     persist(mut a);return
  }
  if a.phase!=0 {return}
- if id==1 || id==2 || id==3 || id==77 || id==138 || id==462 {
+ if id==1 || id==2 || id==3 || id==77 || id==138 || id==176 || id==462 {
     a.page=if id==462 {163}else{id};a.preview=id==3;a.binding=false
     if id==2 {refresh_startup(mut a)}
     if id==138 {scan_catalog(mut a);a.catalog.note=if a.prefs_error {70}else{0}}
     return
  }
+ if a.page==176 && id>=470 && id<=474 {about_action(mut a,id);return}
  if id==161 && a.page==3 {
     a.prefs.positioned=false;a.prefs.center_x=0;a.prefs.center_y=0
     a.preview=true
@@ -156,6 +157,7 @@ fn handle(mut a:App,c:Client,m:Msg)->bool needs {Win,Com,std.sys.Fs} {
         0x8060=>{poll_replies(mut a,c);return true}
         0x113=>{
             if m.wp==1 {tick(mut a,c)}
+            else if m.wp==4 {release_done(mut a)}
             else if m.wp==3 {
                 Win.KillTimer(a.h,3)
                 if a.idle.mode!=0 {refresh_input(mut a,false)}

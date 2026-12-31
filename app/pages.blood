@@ -29,9 +29,10 @@ fn navigation(mut a:App,mut g:Canvas) needs {Win} {
  mark(a,mut g,20.0,56.0,0.5)
  txt(mut g,"Blood",rect(56,50,79,43),20.0,WHITE,true,0)
  txt(mut g,"VOX",rect(126,52,67,40),20.0,0xffff465e,true,0)
- for j in 0..6 {
+ txt(mut g,"v${a.release.version}",rect(57,86,126,19),11.5,DIM,false,0)
+ for j in 0..7 {
     let i=j.to_i32()
-    let id=match i {3=>77,4=>163,5=>138,_=>i+1}
+    let id=match i {3=>77,4=>163,5=>138,6=>176,_=>i+1}
     let y=112+i*44
     let on=a.page==id
     let area=rect(12,y,172,40)
@@ -39,7 +40,11 @@ fn navigation(mut a:App,mut g:Canvas) needs {Win} {
     let target=if id==163 {462}else{id}
     if on || a.hover==target {box(mut g,area,11.0,if on {0x46df233e}else{0x10ffffff},0)}
     let c=if on {RED}else{WHITE}
-    if id==138 || id==163 {
+    if id==176 {
+        box(mut g,rect(24,y+12,16,16),8.0,0,c)
+        box(mut g,rect(31,y+19,2,6),1.0,c,0)
+        box(mut g,rect(31,y+15,2,2),1.0,c,0)
+    }else if id==138 || id==163 {
         nav_symbol(mut g,id,y+20,c)
     }else if id==2 {
         for n in 0..2 {
@@ -51,6 +56,7 @@ fn navigation(mut a:App,mut g:Canvas) needs {Win} {
         }
     }else{icon(a,mut g,match id {1=>0xe720,3=>0xe7f4,_=>0xe82d},24,y+12,16,c)}
     txt(mut g,label(a,id),rect(52,y,128,40),14.0,WHITE,on,0)
+    if id==176 && a.release.status==185 && !on {box(mut g,rect(165,y+17,6,6),3.0,RED,0)}
     hit(mut a,target,area.offset(dx.to_f32(),dy.to_f32()))
  }
  icon(a,mut g,0xe950,22,h-54,20,DIM)
@@ -161,6 +167,7 @@ fn scene(mut a:App,mut g:Canvas) needs {Win} {
  toggle(mut g,707,26,s.enabled==1)
  hit(mut a,4,rect(598,16,150,42))
  if a.page==77 {lex_page(mut a,mut g)}
+ else if a.page==176 {about_page(mut a,mut g)}
  else if a.page==138 {mods_page(mut a,mut g)}
  else if a.page==163 {applications_page(mut a,mut g)}
  else{

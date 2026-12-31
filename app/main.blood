@@ -2,6 +2,10 @@ namespace vox
 fn run(mut a:App,args:Vec<str>) needs {Win,Com,std.sys.Fs,std.tasks.Tasks} {
  let com=Win.CoInitializeEx(0,2)
  defer {if com>=0 {Win.CoUninitialize()}}
+ if args.contains("--fetch-release") || args.contains("--apply-release") {
+    release_worker(a.root,args)
+    return
+ }
  if args.contains("--stamp") {
     if stamp(a.root) {let _=std.sys.write_text("${a.root}stamp.ok","ok") ?? ()}
     return
@@ -31,6 +35,7 @@ fn run(mut a:App,args:Vec<str>) needs {Win,Com,std.sys.Fs,std.tasks.Tasks} {
  }
  let hidden=tray_only || !args.contains("--window")
  load_settings(mut a)
+ if args.contains("--show-about") {a.page=176}
  load_preferences(mut a)
  if !a.testing && !a.prefs.own_rules && !a.prefs_error {legacy_rules(mut a)}
  if !a.safe && a.prefs.enabled {load_mods(mut a)}
@@ -90,6 +95,7 @@ fn window_loop(mut a:App,c:Client,module:u64,device:u64,hidden:bool) needs {Win,
     a.tray_retries=15
     if Win.SetTimer(a.h,2,1000,0)==0 {a.tray_retries=0;request_open(mut a)}
  }
+ if !a.testing {restore_release(mut a)}
  a.idle.callback=Win.GetProcAddress(module,b"vox_focus\0")
  let h=a.h
  let quit=if a.testing {0u64}else{Win.CreateEventW(0,1,0,0)}
@@ -109,6 +115,7 @@ fn window_loop(mut a:App,c:Client,module:u64,device:u64,hidden:bool) needs {Win,
  }
  if change!=0 {Win.CloseHandle(change)}
  if quit!=0 {Win.CloseHandle(quit)}
+ if a.release.process!=0 {Win.KillTimer(a.h,4);Win.CloseHandle(a.release.process)}
  Win.KillTimer(a.h,1)
  if a.tray_retries>0 {Win.KillTimer(a.h,2)}
  stop(mut a,c,true)

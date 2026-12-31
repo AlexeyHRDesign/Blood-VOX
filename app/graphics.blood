@@ -1,5 +1,6 @@
 namespace vox
 fn load_icons(mut a:App) needs {Win,std.sys.Fs} {
+ a.release.version=std.text.from_utf8_slice(packed_bytes(104)) ?? ""
  a.icons.clear()
  a.logo=packed_bytes(101)
  let b=packed_bytes(102)
@@ -135,6 +136,8 @@ fn demo(mut a:App,page:str,out:str) needs {Win,Com,std.sys.Fs} {
     }
  }
  if page.starts_with("overlay-") {a.page=3;a.preview=true}
+ if page.starts_with("about") {a.page=176}
+ if page.starts_with("about-ready") {a.release.status=185;a.release.next="0.3.4"}
  if page.starts_with("mods") {a.page=138;scan_catalog(mut a)}
  if page=="general-hover" {a.hover=66;a.cfg.shortcut=119}
  if page.starts_with("general-press") {a.cfg.toggle_shortcut=true;a.cfg.shortcut=119;a.startup=true}

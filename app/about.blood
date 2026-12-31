@@ -1,0 +1,52 @@
+namespace vox
+
+const REPO:str="https://github.com/AlexeyHRDesign/Blood-VOX"
+const CONTACT:str="alexeyhrdesign@gmail.com"
+
+fn about_page(mut a:App,mut g:Canvas) needs {Win} {
+ box(mut g,rect(222,76,522,160),14.0,0xff272125,0x10ffffff)
+ txt(mut g,"Blood VOX",rect(240,76,180,56),17.0,WHITE,true,0)
+ txt(mut g,"${label(a,177)} ${a.release.version}",rect(420,76,306,56),14.0,DIM,false,2)
+ for i in 0..2 {
+    let y=132+i.to_i32()*50
+    let id=470+i.to_i32()
+    let r=rect(228,y,510,48)
+    box(mut g,rect(240,y,486,1),0.0,0x12ffffff,0)
+    if a.hover==id {box(mut g,r,9.0,0x0dffffff,0)}
+    txt(mut g,if i==0 {label(a,178)}else{"GitHub"},rect(240,y,110,48),14.0,DIM,false,0)
+    txt(mut g,if i==0 {CONTACT}else{"AlexeyHRDesign/Blood-VOX"},rect(348,y,354,48),14.0,if a.hover==id {RED}else{WHITE},false,2)
+    let cy=(y+24).to_f32()
+    line(mut g,715.0,cy+4.0,724.0,cy-5.0,DIM,1.4)
+    line(mut g,716.0,cy-5.0,724.0,cy-5.0,DIM,1.4)
+    line(mut g,724.0,cy-5.0,724.0,cy+3.0,DIM,1.4)
+    hit(mut a,id,r)
+ }
+ txt(mut g,label(a,179),rect(222,247,500,40),17.0,WHITE,true,0)
+ box(mut g,rect(222,290,522,118),14.0,0xff272125,0x10ffffff)
+ let status=a.release.status
+ let ready=status==185
+ let busy=a.release.process!=0
+ let note=if ready {"${label(a,185)} · v${a.release.next}"}else{label(a,status)}
+ txt(mut g,note,rect(240,295,248,54),13.0,if status==184 || status==187 || status==188 || status==192 {0xffffb888}else{WHITE},false,3)
+ if !busy {button(mut a,mut g,472,if ready {186}else{181},498,304,228,true)}
+ box(mut g,rect(240,352,486,1),0.0,0x12ffffff,0)
+ txt(mut g,label(a,180),rect(240,352,422,56),14.0,WHITE,false,0)
+ toggle(mut g,688,369,a.cfg.auto_download)
+ hit(mut a,473,rect(227,353,512,53))
+ txt(mut g,label(a,if a.cfg.auto_download {190}else{193}),rect(223,416,520,63),13.0,DIM,false,3)
+}
+fn about_action(mut a:App,id:i32) needs {Win,std.sys.Fs} {
+ if id==473 {
+    a.cfg.auto_download=!a.cfg.auto_download
+    persist(mut a)
+    if a.cfg.auto_download && a.release.status!=185 {start_release(mut a)}
+    return
+ }
+ if a.testing || a.demo {return}
+ if id==470 || id==471 {
+    let url=if id==470 {"mailto:$CONTACT"}else{REPO}
+    if Win.ShellExecuteW(a.h,0,wide(url),0,0,1)<=32 {let _=Win.MessageBoxW(a.h,wide(label(a,192)),wide("Blood VOX"),16)}
+ }else if id==472 && a.release.process==0 {
+    if a.release.status==185 {install_release(mut a)}else{start_release(mut a)}
+ }
+}

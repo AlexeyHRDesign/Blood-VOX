@@ -1,0 +1,82 @@
+namespace vox
+
+// Only replace files shipped in the portable package. Mods, custom models and
+// user data do not participate in the transaction.
+fn shipped_files()->Vec<str> {
+ ["models/en-ru-uk.tzf","models/silero_vad.onnx","licenses/Blood-LICENSE.txt","licenses/TinyASR-LICENSE.txt","licenses/Tabler-LICENSE.txt","licenses/Silero-VAD-LICENSE.txt","VoxBlood.exe"].to_vec()
+}
+fn regular_file(path:str)->bool needs {Win} {
+ let flags=Win.GetFileAttributesW(wide(path))
+ (flags & 0x410)==0
+}
+fn native_command(exe:str,args:str,dir:str)->bool needs {Win} {
+ let p=child(exe,args,dir)
+ if p==0 {return false}
+ defer Win.CloseHandle(p)
+ let code=1u32
+ Win.WaitForSingleObject(p,60000)==0 && Win.GetExitCodeProcess(p,mut code)!=0 && code==0
+}
+fn extract_release(dir:str,stage:str,info:ReleaseInfo,current:str)->bool needs {Win,std.sys.Fs} {
+ if info.status!=185 || version_code(info.version)<=version_code(current) {return false}
+ // Re-check the published digest before executing anything from local storage.
+ let remote=github_info(current)
+ if remote.status!=191 || remote.version!=info.version || remote.digest!=info.digest {return false}
+ if !regular_file("$dir/update.zip") || !digest_ok(read("$dir/update.zip"),remote) {return false}
+ if Win.CreateDirectoryW(wide(stage),0)==0 {return false}
+ let system=Vec.filled<u16>(32768,0)
+ if Win.GetSystemDirectoryW(mut system,32768)==0 {return false}
+ let tar=text(system)
+ let args="-xf update.zip -C \"$stage\" --strip-components 1"
+ for file in shipped_files() {args.push(" \"VOX Blood D3D12/$file\"")}
+ if !native_command("$tar/tar.exe",args,dir) {return false}
+ for file in shipped_files() {if !regular_file("$stage/$file") {return false}}
+ for sub in ["models","licenses"] {
+    if (Win.GetFileAttributesW(wide("$stage/$sub")) & 0x400)!=0 {return false}
+ }
+ if !native_command("$stage/VoxBlood.exe","--verify",stage) {return false}
+ (std.sys.Fs.read_text("$stage/validation.txt") ?? "").starts_with("OK ")
+}
+fn replace_release(root:str,stage:str,backup:str)->bool needs {Win} {
+ let _=Win.CreateDirectoryW(wide(backup),0)
+ if (Win.GetFileAttributesW(wide(backup)) & 0x400)!=0 {return false}
+ for sub in ["models","licenses"] {
+    let _=Win.CreateDirectoryW(wide("$backup/$sub"),0)
+    if (Win.GetFileAttributesW(wide("$backup/$sub")) & 0x400)!=0 {return false}
+    if (Win.GetFileAttributesW(wide("$root/$sub")) & 0x400)!=0 {return false}
+ }
+ let files=shipped_files()
+ let n=0u64
+ for file in files {
+    let dst="$root/$file"
+    if !regular_file(dst) || Win.MoveFileExW(wide(dst),wide("$backup/$file"),9)==0 {break}
+    n+=1
+    if Win.MoveFileExW(wide("$stage/$file"),wide(dst),8)==0 {break}
+    if n==files.len() {return true}
+ }
+ while n>0 {
+    n-=1
+    let file=files[n]
+    let _=Win.MoveFileExW(wide("$backup/$file"),wide("$root/$file"),9)
+ }
+ false
+}
+fn apply_release(base:str,current:str) needs {Win,std.sys.Fs} {
+ let dir=base[..base.len()-1].clone()
+ let root=dir[..dir.len()-12].clone()
+ let info=load_release(dir)
+ let run=Win.GetTickCount64()
+ let stage="$dir/new-$run"
+ let backup="$dir/previous"
+ let ok=extract_release(dir,stage,info,current) && replace_release(root,stage,backup)
+ info.status=if ok {183}else{188}
+ let _=atomic("$dir/result.json",std.json.encode(info))
+ if ok {
+    let _=Win.DeleteFileW(wide("$dir/update.zip"))
+    let _=Win.DeleteFileW(wide("$stage/validation.txt"))
+    for name in ["models","licenses"] {let _=Win.RemoveDirectoryW(wide("$stage/$name"))}
+    let _=Win.RemoveDirectoryW(wide(stage))
+ }
+ let p=child("$root/VoxBlood.exe","--window --show-about",root)
+ if p!=0 {Win.CloseHandle(p)}
+ else {let _=Win.MessageBoxW(0,wide("Could not restart Blood VOX. Check the installation folder."),wide("Blood VOX"),16)}
+}

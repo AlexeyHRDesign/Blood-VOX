@@ -7,7 +7,7 @@ The app lives in [app](app). Start at [main.blood](app/main.blood) for startup, 
 Use PowerShell 7 with Visual Studio Build Tools (Desktop development with C++ and a Windows SDK), Node.js, Git and Rust with the x64 MSVC toolchain. Run commands from the repository root.
 
 1. Extract [Blood 0.0.28 for Windows](https://github.com/anomalyco/blood/releases/tag/v0.0.28) so that `tools/bin/blood.exe` and `tools/LICENSE` exist. Put [LLVM 20.1.8](https://github.com/llvm/llvm-project/releases/tag/llvmorg-20.1.8) at `tools/llvm/bin/clang.exe`. The renderer profile checks the exact locked upstream sources before applying changes to a local build copy.
-2. The repository includes a ready-to-run [dist](dist) folder. A normal build replaces its executable. Use `-StageOnly` to keep the bundled executable intact. If your source archive lacks models, copy the **models** folder from the [Windows release](https://github.com/AlexeyHRDesign/Blood-VOX/releases/tag/v0.3.2) to `dist/models`. Keep both en-ru-uk.tzf and silero_vad.onnx. The packaging script checks their SHA-256 hashes.
+2. The repository includes a ready-to-run [dist](dist) folder. A normal build replaces its executable. Use `-StageOnly` to keep the bundled executable intact. If your source archive lacks models, copy the **models** folder from the [Windows release](https://github.com/AlexeyHRDesign/Blood-VOX/releases/tag/v0.3.3) to `dist/models`. Keep both en-ru-uk.tzf and silero_vad.onnx. The packaging script checks their SHA-256 hashes.
 3. Install the icon renderer and build the TinyASR static library.
 
 ```powershell
@@ -35,3 +35,10 @@ Start-Process -FilePath "$PWD/dist/VoxBlood.exe" -WindowStyle Hidden -Wait -Argu
 ```
 
 Other scenes include `dictation`, `general`, `overlay` and `dictionary-groups`. The optional desktop tests use extra fixtures. The speech smoke test expects [a Russian sample](https://cdn.chatwm.opensmodel.sberdevices.ru/GigaAM/example.wav) at `build/ru.wav`. The comparison script needs a separate reference executable passed via `-Original`.
+
+
+## Release updates
+
+[The asset builder](tests/assets.cjs) reads the version from [package.blood](app/package.blood). The executable embeds it as resource 104. Publish a stable tag such as `v0.3.3` with the ZIP produced by the packaging script. Keep the seven paths in [installer.blood](app/installer.blood) consistent with the portable archive.
+
+[About](app/about.blood) starts a [separate process](app/release.blood) for [GitHub requests](app/release_http.blood). Installation requires a writable app directory, Windows tar.exe and internet access to verify the SHA-256 digest against GitHub again. The installer checks the staged executable before replacing files. The previous release goes in `.vox-update/previous`. Keep that directory out of release archives.
