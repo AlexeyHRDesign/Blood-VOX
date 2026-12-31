@@ -1,0 +1,163 @@
+namespace vox
+fn px(a:App,x:i32)->i32 {roundi(a.scale*x.to_f32())}
+fn layout(mut a:App) needs {Win} {
+ let r:[i32;4]=[0,0,0,0]
+ Win.GetClientRect(a.h,mut r)
+ if r[2]<=0 || r[3]<=0 || Win.IsIconic(a.h)!=0 {return}
+ let k=std.num.min<f32>(r[2].to_f32()/770.0,r[3].to_f32()/500.0)
+ a.scale=k
+ a.ox=roundi((r[2].to_f32()/k-770.0)*0.5)
+ a.oy=roundi((r[3].to_f32()/k-500.0)*0.5)
+ Win.SetWindowPos(a.panel,1,0,0,r[2],r[3],16)
+ let radius=px(a,38)
+ let shape=if Win.IsZoomed(a.h)!=0 {0u64}else{Win.CreateRoundRectRgn(0,0,r[2]+1,r[3]+1,radius,radius)}
+ Win.SetWindowRgn(a.h,shape,0)
+ let font=Win.CreateFontW(0-px(a,15),0,0,0,400,0,0,0,1,0,0,5,0,wide("Segoe UI"))
+ for h in [a.edit,a.term,a.variants,a.search] {let _=Win.SendMessageW(h,48,font,1)}
+ if a.rich {
+    // WM_SETFONT can reset the insertion color. Restore both the default and existing text.
+    let cf=Vec.filled<u8>(116,0)
+    Win.copy64(Win.address(cf,0,0),[pair(116,0x40000000),0,pair(0,0xecf3ff)],24)
+    let _=Win.SendBytes(a.edit,0x444,0,cf)
+    let _=Win.SendBytes(a.edit,0x444,4,cf)
+ }
+ if a.font!=0 {Win.DeleteObject(a.font)}
+ a.font=font
+ let x=((r[2].to_f32()-770.0*k)*0.5).to_i32()
+ let y=((r[3].to_f32()-500.0*k)*0.5).to_i32()
+ Win.MoveWindow(a.edit,x+px(a,236),y+px(a,319),px(a,444),px(a,97),1)
+ Win.MoveWindow(a.term,x+px(a,234),y+px(a,143),px(a,496),px(a,23),1)
+ Win.MoveWindow(a.variants,x+px(a,234),y+px(a,225),px(a,496),px(a,23),1)
+ Win.MoveWindow(a.search,x+px(a,256),y+px(a,83),px(a,155),px(a,23),1)
+ a.dirty=true
+}
+fn visible(h:u64,on:bool) needs {Win} {
+ if ((Win.GetWindowLongW(h,-16) & 0x10000000)!=0)!=on {Win.ShowWindow(h,if on {8}else{0})}
+}
+fn sync(a:App) needs {Win} {
+ let dict=a.page==77
+
+ visible(a.edit,a.page==1)
+ visible(a.term,dict && a.lex.mode>=2)
+ visible(a.variants,dict && a.lex.mode==2)
+ visible(a.search,dict && a.lex.mode==0)
+ if a.testing {
+    Win.SetPropA(a.h,b"saved_result\0",a.last.len())
+    Win.SetPropA(a.h,b"sample_rule\0",if a.prefs.rules.is_empty() {0}else{a.prefs.rules[0].mode.to_u64()})
+    Win.SetPropA(a.h,b"custom_center\0",yes(a.prefs.positioned).to_u64())
+    Win.SetPropA(a.h,b"mods_on\0",yes(a.prefs.enabled && !a.safe).to_u64())
+    Win.SetPropA(a.h,b"model_custom\0",yes(a.active_model!="").to_u64())
+    Win.SetPropA(a.h,b"mod_count\0",a.catalog.files.len())
+    Win.SetPropA(a.h,b"mod_disabled\0",a.prefs.disabled.len())
+    Win.SetPropA(a.h,b"mod_accent\0",a.mods.colors.accent.to_u64())
+    Win.SetPropA(a.h,b"model_languages\0",a.languages.len())
+    Win.SetPropA(a.h,b"engine\0",a.engine.to_u64())
+    Win.SetPropA(a.h,b"phase\0",a.phase.to_u64())
+    Win.SetPropA(a.h,b"ui\0",a.cfg.ui.to_u64())
+    Win.SetPropA(a.h,b"speech\0",a.cfg.speech.to_u64())
+    Win.SetPropA(a.h,b"status\0",a.status.to_u64())
+    Win.SetPropA(a.h,b"bound\0",a.key.to_u64())
+    Win.SetPropA(a.h,b"toggle_shortcut\0",yes(a.cfg.toggle_shortcut).to_u64())
+    Win.SetPropA(a.h,b"startup\0",yes(a.startup).to_u64())
+    Win.SetPropA(a.h,b"startup_note\0",a.startup_note.to_u64())
+    Win.SetPropA(a.h,b"found\0",a.lex.found.len())
+    Win.SetPropA(a.h,b"active\0",a.lex.active)
+    Win.SetPropA(a.h,b"offset\0",offset(a.lex).to_u64())
+    Win.SetPropA(a.h,b"groups\0",a.lex.user.categories.len())
+ }
+}
+fn tray(mut a:App,remove:bool) needs {Win} {
+ if a.testing {return}
+ let data=Vec.filled<u8>(976,0)
+ let p=Win.address(data,0,0)
+ Win.copy64(p,[976,a.h,pair(1,7),0x8002,a.ico],40)
+ let tip=wide("Blood VOX · ${label(a,if a.cfg.enabled==0 {57}else{a.engine})}")
+ Win.copyWide(p+40,tip,std.num.min<u64>(tip.len()*2,254))
+ let op:u32=if remove {2}else if a.tray {1}else{0}
+ a.tray=Win.Shell_NotifyIconW(op,mut data)!=0
+}
+fn restore(a:App) needs {Win} {
+ Win.ShowWindow(a.h,if Win.IsIconic(a.h)!=0 {9}else{5})
+ Win.SetForegroundWindow(a.h)
+ if a.page==1 {Win.SetFocus(a.edit)}
+}
+fn bind(mut a:App,k:i32)->bool needs {Win} {
+ if k==a.key {return true}
+ a.suspended=false
+ if a.key!=0 && a.key!=4 && !a.testing {Win.UnregisterHotKey(a.h,1)}
+ if k!=4 && !a.testing && Win.RegisterHotKey(a.h,1,16384 | (k>>8).to_u32(),(k & 255).to_u32())==0 {
+    if a.key!=4 && a.key!=0 {let _=Win.RegisterHotKey(a.h,1,16384 | (a.key>>8).to_u32(),(a.key & 255).to_u32())}
+    return false
+ }
+ a.key=k
+ true
+}
+fn window_class(testing:bool)->str {
+ if testing {"VoxBlood.Dictation.Test.1"}else{"VoxBlood.D3D12.Settings.1"}
+}
+fn window_icon(a:App,instance:u64)->u64 needs {Win} {
+ let custom=if a.mods.icon!="" {Win.LoadImageFromFile(0,wide(a.mods.icon),1,0,0,80)}else{0u64}
+ if custom!=0 {custom}else{Win.LoadImageW(instance,1,1,0,0,64)}
+}
+fn open_window(mut a:App,proc:u64,brush_handle:u64)->bool needs {Win} {
+ let instance=Win.GetModuleHandleW(0)
+ let class_name=wide(window_class(a.testing))
+ defer keep(class_name)
+ let ico=window_icon(a,instance)
+ a.ico=ico
+ let wc:[u64;10]=[80,proc,0,instance,ico,Win.LoadCursorW(0,32512),0,0,Win.addrW(class_name,0,0),ico]
+ if Win.RegisterClassExW(wc)==0 {return false}
+ let work:[i32;4]=[0,0,0,0]
+ Win.SystemParametersInfoW(48,0,mut work,0)
+ let w=work[2]-work[0]
+ let h=work[3]-work[1]
+ let k=std.num.min<f32>(Win.GetDpiForSystem().to_f32()/96.0,std.num.min<f32>(w.to_f32()*0.97/770.0,h.to_f32()*0.97/500.0))
+ let width=roundi(770.0*k)
+ let height=roundi(500.0*k)
+ a.h=Win.CreateWindowExW(0x40000,class_name,wide("Blood VOX · D3D12"),0x820b0000,work[0]+(w-width)/2,work[1]+(h-height)/2,width,height,0,0,instance,0)
+ if a.h==0 {return false}
+ if a.testing {Win.SetPropA(a.h,b"test\0",1)}
+ Win.SetPropA(a.h,b"brush\0",brush_handle)
+ let dark=1i32
+ let border=0i32-2
+ let _=Win.DwmSetWindowAttribute(a.h,33,mut dark,4)
+ let _=Win.DwmSetWindowAttribute(a.h,34,mut border,4)
+ let _=Win.DwmSetWindowAttribute(a.h,20,mut dark,4)
+ // Keep the GPU surface below the native editors. The static control lets the parent hit-test.
+ a.panel=Win.CreateWindowExW(0x00200020,wide("STATIC"),[0],0x5c000000,0,0,width,height,a.h,100,instance,0)
+ if a.panel==0 {return false}
+ let rich=Win.LoadLibraryW(wide("Msftedit.dll"))!=0
+ a.edit=Win.CreateWindowExW(0,wide(if rich {"RICHEDIT50W"}else{"EDIT"}),[0],0x50211044,0,0,0,0,a.h,101,instance,0)
+ let _=Win.SendMessageW(a.edit,197,524288,0)
+ if rich {
+    let _=Win.SendMessageW(a.edit,0x459,1,0)
+    let _=Win.SendMessageW(a.edit,0x448,0,0)
+    let _=Win.SendMessageW(a.edit,0x443,0,0x110e11)
+    a.rich=true
+ }
+ a.term=Win.CreateWindowExW(0,wide("EDIT"),[0],0x40010080,0,0,0,0,a.h,201,instance,0)
+ a.variants=Win.CreateWindowExW(0,wide("EDIT"),[0],0x40010080,0,0,0,0,a.h,202,instance,0)
+ a.search=Win.CreateWindowExW(0,wide("EDIT"),[0],0x40010080,0,0,0,0,a.h,203,instance,0)
+ a.hud=Win.CreateWindowExW(0x082000a8,wide("STATIC"),wide(if a.testing {"Vox test HUD"}else{"Blood VOX HUD"}),0x80000000,0,0,0,0,0,0,instance,0)
+ let hud_proc=Win.GetProcAddress(instance,b"vox_hud\0")
+ if a.hud==0 || hud_proc==0 || Win.SetWindowLongPtrW(a.hud,-4,hud_proc)==0 {return false}
+ let _=Win.SendText(a.search,5377,1,wide(label(a,83)))
+ layout(mut a)
+ a.hud!=0 && a.edit!=0 && a.term!=0 && a.variants!=0 && a.search!=0
+}
+fn load_settings(mut a:App) needs {Win,std.sys.Fs} {
+ let p=Vec.filled<u16>(32768,0)
+ let _=Win.GetEnvironmentVariableW(wide("LOCALAPPDATA"),mut p,32768)
+ a.profile="${text(p)}/VoxBloodD3D12"
+ if a.testing {return}
+ let _=Win.CreateDirectoryW(wide(a.profile),0)
+ let json=std.sys.Fs.read_text("${a.profile}/settings.json") ?? ""
+ let s=std.json.decode<Settings>(json) ?? Settings {}
+ if s.ui>=0 && s.ui<3 && s.speech>=0 && s.speech<3 && s.glass>=20 && s.glass<=100 && s.device>=0 && s.shortcut>0 && s.shortcut<=2047 {a.cfg=s}
+ a.device_name=std.sys.Fs.read_text("${a.profile}/microphone.txt") ?? ""
+}
+fn persist(mut a:App) needs {Win,std.sys.Fs} {
+ if a.testing {return}
+ if !atomic("${a.profile}/settings.json",std.json.encode(a.cfg)) || !atomic("${a.profile}/microphone.txt",a.device_name) {a.status=70}
+ tray(mut a,false)
+}

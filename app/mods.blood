@@ -1,0 +1,141 @@
+namespace vox
+
+// Optional data only. A missing mods directory is the normal release layout.
+struct Mods {
+ dir:str="", icon:str="", done:str="", labels:Map<u64,str> = Map.new<u64,str>(),
+ colors:Palette=Palette {}
+}
+@derive(Copy) struct Palette {
+ accent:u32=0, background:u32=0xff191519, panel:u32=0xff272125
+}
+@derive(std.Json) struct Theme {accent:str="", background:str="", panel:str=""}
+fn mod_file(path:str,limit:u64)->bool needs {std.sys.Fs} {
+ let info=std.sys.Fs.stat(path) catch {_=>return false}
+ info.kind==.File && info.len>0 && info.len<=limit
+}
+fn mod_data(path:str,limit:u64)->Vec<u8> needs {std.sys.Fs} {
+ if !mod_file(path,limit){return []}
+ let bytes=read(path)
+ if bytes.len()>limit {return []}
+ move bytes
+}
+fn mod_text(path:str,limit:u64)->str needs {std.sys.Fs} {
+ let raw=mod_data(path,limit)
+ let start=if raw.len()>=3 && raw[0]==239 && raw[1]==187 && raw[2]==191 {3u64}else{0u64}
+ std.text.from_utf8_slice(raw[start..]) ?? ""
+}
+fn theme_rgb(s:str,base:u32)->u32 {
+ if s.len()!=7 || s.byte(0)!=35 {return base}
+ let rgb=0u32
+ for i in 1..7 {
+    let c=s.byte(i).to_u32()
+    let d=if c>=48 && c<=57 {c-48}else if c>=65 && c<=70 {c-55}else if c>=97 && c<=102 {c-87}else{return base}
+    rgb=(rgb<<4) | d
+ }
+ 0xff000000 | rgb
+}
+fn cue_valid(b:[u8])->bool {
+ // Canonical PCM WAV header. Limit the optional completion cue to three seconds.
+ if b.len()<=44 || uint(b,0)!=0x46464952 || uint(b,8)!=0x45564157 || uint(b,12)!=0x20746d66 || uint(b,16)!=16 || uint(b,36)!=0x61746164 {return false}
+ let rate=uint(b,24).to_u64()
+ let channels=uint(b,20)>>16
+ let bits=uint(b,32)>>16
+ if (uint(b,20)&65535)!=1 || (channels!=1 && channels!=2) || (bits!=8 && bits!=16) || rate<8000 || rate>48000 {return false}
+ let align=channels*bits/8
+ let size=b.len()-44
+ (uint(b,32)&65535)==align && uint(b,28).to_u64()==rate*align.to_u64() && size%align.to_u64()==0 && size<=rate*align.to_u64()*3 && uint(b,4).to_u64()==size+36 && uint(b,40).to_u64()==size
+}
+fn load_mods(mut a:App) needs {std.sys.Fs} {
+ let dir="${a.root}mods"
+ let selected=a.prefs.theme
+ let theme=Theme {}
+ if selected=="ocean" {theme=Theme {accent:"#65C5FF",background:"#141821",panel:"#212B39"}}
+ else if selected=="mint" {theme=Theme {accent:"#65DEC1",background:"#111C1B",panel:"#1F302E"}}
+ else if theme_file(selected) {theme=std.json.decode<Theme>(mod_text("$dir/themes/$selected",4096)) ?? Theme {}}
+ a.mods.colors=Palette {accent:theme_rgb(theme.accent,0),background:theme_rgb(theme.background,0xff191519),panel:theme_rgb(theme.panel,0xff272125)}
+ if !(std.sys.Fs.exists(dir) ?? false) {return}
+ a.mods.dir=dir.clone()
+ let langs=["ru","en","uk"]
+ for i in 0..3 {
+    if a.prefs.disabled.contains("languages/${langs[i]}.tsv"){continue}
+    let raw=mod_text("$dir/languages/${langs[i]}.tsv",131072)
+    for line in raw.lines() {
+        let cols=line.split("\t")
+        if cols.len()!=2 {continue}
+        let id=std.num.parse_u64(cols[0]) ?? 0
+        let s=cols[1].trim()
+        if id>0 && id<=LAST_LABEL && !s.is_empty() && s.len()<=512 && !s.contains("\0") {a.mods.labels.insert(i*1000+id,move s)}
+    }
+ }
+ let ico="$dir/icons/vox.ico"
+ if !a.prefs.disabled.contains("icons/vox.ico") && mod_file(ico,1048576) {a.mods.icon=move ico}
+ let cue="$dir/sounds/done.wav"
+ if !a.prefs.disabled.contains("sounds/done.wav") && cue_valid(mod_data(cue,576044)) {a.mods.done=move cue}
+}
+// Accept a whole mask set only when every glyph and size matches the built-in layout.
+fn masks_valid(b:[u8],base:[u8])->bool {
+ if b.len()!=base.len() || b.is_empty() {return false}
+ let i=0u64
+ while i+3<=b.len() {
+    for j in 0..3 {if b[i+j]!=base[i+j] {return false}}
+    let n=b[i+2].to_u64()
+    if n==0 {return false}
+    i+=3+n*n
+ }
+ i==b.len()
+}
+fn mod_dictionary(raw:str,tsv:bool)->Vec<Entry> needs {Win} {
+ let entries:Vec<Entry> = []
+ for l in raw.lines() {
+    if l.trim()=="" || l.trim().starts_with("#") {continue}
+    if l.len()>4096 || entries.len()>=2048 {return []}
+    let row=Entry {term:""}
+    if tsv {
+        let cols=l.split("\t")
+        if cols.len()!=5 || !["cg","ai","modeling","programming","vibecoding","personal"].to_vec().contains(cols[0]) {return []}
+        row.category=cols[0].clone()
+        row.term=cols[1].trim()
+        row.aliases=names("${cols[2]}|${cols[3]}|${cols[4]}")
+    }else{
+        let fields=l.split("=>")
+        if fields.len()>2 {return []}
+        row.term=fields[0].trim()
+        if fields.len()==2 {row.aliases=names(fields[1]);if row.aliases.is_empty(){return []}}
+    }
+    if !valid_term(row.term) || row.aliases.len()>64 {return []}
+    for alt in row.aliases {if !valid_term(alt) {return []}}
+    entries.push(move row)
+ }
+ move entries
+}
+fn mod_terms(dir:str,disabled:Vec<str>)->Vec<Entry> needs {Win,std.sys.Fs} {
+ if dir=="" {return []}
+ let folder="$dir/dictionaries"
+ let files:Vec<str> = []
+ let listing=std.sys.Fs.list(folder) catch {_=>return []}
+ for file in listing {
+    if file.kind==.File && (file.name.ends_with(".tsv") || file.name.ends_with(".txt")) {files.push(file.name.clone())}
+ }
+ files.sort()
+ let result:Vec<Entry> = []
+ let remaining=2097152u64
+ for name in files {
+    if disabled.contains("dictionaries/$name") {continue}
+    let raw=mod_text("$folder/$name",std.num.min<u64>(remaining,524288))
+    if raw=="" {continue}
+    remaining-=raw.len()
+    let rows=mod_dictionary(raw,name.ends_with(".tsv"))
+    if result.len()+rows.len()>4096 {continue}
+    for entry in rows {result.push(entry.clone())}
+ }
+ move result
+}
+
+test "theme and resource validation" {
+ assert theme_rgb("#13AcE0",0)==0xff13ace0
+ assert theme_rgb("#12345!",12)==12
+ assert !cue_valid([1,2,3])
+ assert masks_valid([1,2,1,0],[1,2,1,64])
+ assert !masks_valid([1,2,2,0],[1,2,1,64])
+ assert !masks_valid([1,2,2,0],[1,2,2,64])
+}

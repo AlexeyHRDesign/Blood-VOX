@@ -1,0 +1,312 @@
+namespace vox
+@derive(std.Json) struct Entry {term:str, category:str="personal", aliases:Vec<str> = []}
+@derive(std.Json) struct Group {id:str, name:str="", enabled:bool=true}
+@derive(std.Json) struct UserDict {categories:Vec<Group> = [], version:i32=2, entries:Vec<Entry> = [], builtin:bool=true, hidden:Vec<str> = []}
+struct Lex {
+ user:UserDict=UserDict {}, defaults:Vec<Entry> = [], all:Vec<Entry> = [], found:Vec<u64> = [],
+ path:str="", query:str="", editing:i32=-1, first:u64=0, mode:i32=0, filter:str="", dest:str="personal", group_first:i32=0, drag:i32=-1, active:u64=0, message:i32=0, blocked:bool=false,
+ keys:Map<str,u64> = Map.new<str,u64>(), longest:u64=1
+}
+fn fold(s:str)->str needs {Win} {
+ let w=wide(s)
+ let n=w.len().to_u32()-1
+ if n>0 {let _=Win.CharLowerBuffW(mut w,n)}
+ text(w)
+}
+fn names(s:str)->Vec<str> {
+ let out:Vec<str> = []
+ for part in s.replace(";","|").split("|"){
+    let v=part.trim()
+    if v!="" && !out.contains(v) {out.push(move v)}
+ }
+ move out
+}
+fn rows_from(s:str)->Vec<Entry> {
+ let rows:Vec<Entry> = []
+ for l in s.lines() {
+    let row=l.trim().replace(" => ","\t")
+    if row.is_empty() || row.starts_with("#") {continue}
+    let vs=parse_row(row,if row.contains("\t"){9}else{44})
+    if vs.is_empty(){return []}
+    if vs[0]=="term" || vs[0].trim()=="" {continue}
+    let v=Entry {term:vs[0].trim()}
+    for i in 1..vs.len(){
+        for word in names(vs[i]) {if !v.aliases.contains(word) {v.aliases.push(word.clone())}}
+    }
+    rows.push(move v)
+ }
+ move rows
+}
+fn search(mut d:Lex,q:str) needs {Win} {
+ d.query=fold(q)
+ d.found.clear()
+ d.first=0
+ for i in 0..d.all.len() {
+    if !(if d.filter=="" {enabled(d,d.all[i].category)}else{d.filter==d.all[i].category}) {continue}
+    if d.query=="" || fold(d.all[i].term).contains(d.query) || fold(std.text.join(d.all[i].aliases," | ")).contains(d.query) {d.found.push(i)}
+ }
+}
+fn index_term(mut d:Lex,e:Entry) needs {Win} {
+ let key=fold(e.term)
+ if d.keys.contains(key) {return}
+ let idx=d.all.len()
+ d.keys.insert(key.clone(),idx)
+ d.longest=std.num.max<u64>(d.longest,key.len())
+ for item in e.aliases {
+    let name=fold(item)
+    if !name.is_empty() && !d.keys.contains(name) {
+        d.longest=std.num.max<u64>(d.longest,name.len())
+        d.keys.insert(move name,idx)
+    }
+ }
+ d.all.push(e.clone())
+}
+fn refresh(mut d:Lex) needs {Win} {
+ d.keys=Map.new<str,u64>()
+ d.all.clear()
+ let user=d.user.entries.clone()
+ for e in user {index_term(mut d,e)}
+ if d.user.builtin {
+    for i in 0..d.defaults.len(){
+        let item=d.defaults[i].clone()
+        if !d.user.hidden.contains(fold(item.term)) {index_term(mut d,item)}
+    }
+ }
+ d.active=0
+ for entry in d.all {if enabled(d,entry.category){d.active+=1}}
+ d.editing=-1
+ search(mut d,"")
+}
+fn word(b:u16)->bool { (b>=65 && b<=90) || (b>=97 && b<=122) || (b>=48 && b<=57) || b==95 || (b>=192 && b<=1327) || (b>=7680 && b<=7935) || (b>=12352 && b<=40959) }
+fn space(b:u16)->bool { b==32 || b==9 || b==160 || b==8239 }
+fn resolve(d:Lex,s:str)->str needs {Win} {
+ let original=wide(s)
+ let lower=wide(fold(s))
+ let size=original.len()-1
+ if lower.len()!=original.len(){return s.clone()}
+ let out=""
+ let cursor=0u64
+ let i=0u64
+ while i<size {
+    if space(lower[i]) || (i>0 && word(lower[i-1])) {i+=1;continue}
+    let j=i
+    let key:Vec<u16> = []
+    let best=i
+    let index=0u64
+    while j<size && key.len()<d.longest {
+        let ch=lower[j]
+        if ch==10 || ch==13 {break}
+        j+=1
+        if space(ch) {
+            if !key.is_empty() && key[key.len()-1]==32 {continue}
+            key.push(32)
+        }else{key.push(ch)}
+        if j<size && word(lower[j]) {continue}
+        if d.keys.lookup(text(key)) is .Some(idx) {
+            if enabled(d,d.all[idx].category) {best=j;index=idx}
+        }
+    }
+    if best>i {
+       out.push(text(original[cursor..i]))
+       out.push(d.all[index].term)
+       i=best
+       cursor=best
+    }else{i+=1}
+ }
+ out.push(text(original[cursor..size]))
+ move out
+}
+fn hints(d:Lex)->str {
+ let parts:Vec<str> = []
+ let n=d.user.entries.len()
+ for i in 0..d.all.len() {
+    let e=d.all[if i<n {n-1-i}else{i}]
+    if enabled(d,e.category) {parts.push(e.term.clone())}
+    if parts.len()==32 {break}
+ }
+ std.text.join(parts," ")
+}
+fn atomic(path:str,s:str)->bool needs {Win,std.sys.Fs} {
+ let tmp="$path.new"
+ std.sys.write_text(tmp,s) catch {_=>return false}
+ Win.MoveFileExW(wide(tmp),wide(path),9)!=0
+}
+fn load_dict(mut a:App) needs {Win,std.sys.Fs} {
+ let p=if a.testing {"${a.root}../build/test-words-${Win.GetCurrentProcessId()}.json"}else{"${a.profile}/dictionary.json"}
+ a.lex.path=p.clone()
+ load_defaults(mut a)
+ if !a.demo && (std.sys.Fs.exists(p) ?? false) {
+    let raw=std.sys.Fs.read_text(p) ?? ""
+    a.lex.user=std.json.decode<UserDict>(raw) catch {_=>{a.lex.blocked=true;a.lex.message=97;UserDict {}}}
+ }
+ if a.lex.user.categories.is_empty(){
+    for id in ["cg","ai","modeling","programming","vibecoding","personal"] {
+        let on=id=="personal" || a.lex.user.builtin
+        a.lex.user.categories.push(Group {id:id.clone(),enabled:on})
+    }
+ }
+ refresh(mut a.lex)
+}
+fn load_defaults(mut a:App) needs {Win,std.sys.Fs} {
+ a.lex.defaults=mod_terms(a.mods.dir,a.prefs.disabled)
+ let tables=std.text.from_utf8_slice(packed_bytes(103)) ?? ""
+ for l in tables.lines() {
+    let vs=l.split("\t")
+    if vs.len()==5 {
+        let aliases=names("${vs[2]}|${vs[3]}|${vs[4]}")
+        let term=vs[1].clone()
+        let entry=Entry {term:term.clone(),category:vs[0].clone()}
+        for word in aliases {if fold(word)!=fold(term) {entry.aliases.push(word.clone())}}
+        a.lex.defaults.push(move entry)
+    }
+ }
+}
+fn button(mut a:App,mut g:Canvas,id:i32,title:i32,x:i32,y:i32,w:i32,primary:bool) needs {Win} {
+ let r=rect(x,y,w,38)
+ let over=a.hover==id
+ let fill:u32=if primary {if over {0xffff7180}else{0xfff84660}}else if over {0xff493841}else{0xff322931}
+ box(mut g,r,10.0,fill,0)
+ txt(mut g,label(a,title),rect(x+3,y,w-6,37),13.0,if primary {DARK}else if id==130 {RED}else{WHITE},primary,1)
+ hit(mut a,id,r)
+}
+fn example(lang:i32)->str {match lang {1=>"Comfy UI; comfy you eye",2=>"комфі юай; Comfy UI",_=>"комфи юай; Comfy UI"}}
+
+fn enabled(d:Lex,id:str)->bool {
+ for group in d.user.categories {if group.id==id {return group.enabled}}
+ false
+}
+fn group_name(a:App,id:str)->str {
+ if id=="" {return label(a,109)}
+ if id=="personal" {return label(a,110)}
+ if id=="cg" {return "CG"}
+ if id=="ai" {return "AI"}
+ if id=="modeling" {return label(a,122)}
+ if id=="programming" {return label(a,123)}
+ if id=="vibecoding" {return label(a,124)}
+ for group in a.lex.user.categories {if group.id==id {return group.name.clone()}}
+ ""
+}
+fn limit(d:Lex)->i32 {
+ let n=if d.mode==1 {d.user.categories.len().to_i32()-6}else{(d.found.len().to_i32()+1)/2-7}
+ if n>0 {n}else{0}
+}
+fn offset(d:Lex)->i32 {if d.mode==1 {d.group_first}else{d.first.to_i32()}}
+fn scroll(mut d:Lex,n:i32) {
+ let i=std.num.clamp<i32>(n,0,limit(d))
+ if d.mode==1 {d.group_first=i}else{d.first=i.to_u64()}
+}
+fn thumb(d:Lex)->i32 {
+ let n:i32=if d.mode==1 {6}else{7}
+ std.num.max<i32>(24,252*n/(n+limit(d)))
+}
+fn thumb_y(d:Lex)->i32 {132+offset(d)*(252-thumb(d))/std.num.max<i32>(1,limit(d))}
+fn track(mut d:Lex,y:i32,start:bool) {
+ if start {
+    d.drag=y-thumb_y(d)
+    if d.drag<0 || d.drag>=thumb(d) {d.drag=thumb(d)/2}
+ }
+ let travel=252-thumb(d)
+ if travel>0 {let n=((y-132-d.drag)*limit(d)+travel/2)/travel;scroll(mut d,n)}
+}
+fn picker(mut a:App,mut g:Canvas,x:i32,y:i32,w:i32) needs {Win} {
+ let r=rect(x,y,w,38)
+ box(mut g,r,10.0,if a.hover==129 {0xff483742}else{0xff322931},0)
+ txt(mut g,group_name(a,if a.lex.mode==0 {a.lex.filter}else{a.lex.dest}),rect(x+10,y,w-36,37),13.0,WHITE,false,0)
+ icon(a,mut g,0xe70d,x+w-23,y+14,10,DIM)
+ hit(mut a,129,r)
+}
+fn well(mut g:Canvas,r:ui.Rect,h:u64) needs {Win} {
+ box(mut g,r,10.0,WELL,if h!=0 && Win.GetFocus()==h {0xbeff4258}else{0x32ffffff})
+}
+fn lex_page(mut a:App,mut g:Canvas) needs {Win} {
+ let n=a.lex.found.len()
+ let edit=a.lex.editing>=0
+ let words=a.lex.mode==0
+ let groups=a.lex.mode==1
+ let msg=a.lex.message
+ let selected=if words {a.lex.filter.clone()}else{a.lex.dest.clone()}
+ if msg==0 && selected!="" && !enabled(a.lex,selected) {msg=125}
+ if words || groups {
+    if words {
+        well(mut g,rect(222,76,220,38),a.search)
+        ring(mut g,rect(235,87,13,13),6.5,DIM,1.6)
+        line(mut g,246.0,98.0,250.0,102.0,DIM,1.6)
+        if a.demo {txt(mut g,label(a,83),rect(256,76,168,37),13.0,DIM,false,0)}
+        if a.lex.query!="" {txt(mut g,"×",rect(412,76,28,37),17.0,DIM,false,1);hit(mut a,133,rect(412,76,29,38))}
+        picker(mut a,mut g,452,76,176)
+        button(mut a,mut g,128,111,638,76,106,true)
+    }else{
+        button(mut a,mut g,124,120,222,76,104,false)
+        txt(mut g,label(a,108),rect(340,76,216,37),16.0,WHITE,true,0)
+        button(mut a,mut g,131,112,574,76,170,true)
+    }
+    box(mut g,rect(222,128,522,260),14.0,0xff272125,0x10ffffff)
+    if words {
+        if n==0 {txt(mut g,label(a,if a.lex.query!="" {85}else{121}),rect(240,138,482,230),14.0,DIM,false,4)}
+        else {line(mut g,477.0,140.0,477.0,376.0,0x18ffffff,1.0)}
+        for j in 0..14 {
+            let pos=a.lex.first*2+j
+            if pos>=n {break}
+            let i=j.to_i32()
+            let x=226+i%2*253
+            let y=132+i/2*36
+            if i>=2 {line(mut g,(x+12).to_f32(),y.to_f32(),(x+238).to_f32(),y.to_f32(),0x12ffffff,1.0)}
+            let over=a.hover==140+i
+            if over {box(mut g,rect(x,y+1,249,34),8.0,0xff42323b,0)}
+            txt(mut g,a.lex.all[a.lex.found[pos]].term,rect(x+12,y,229,36),14.0,if over {RED}else{WHITE},false,0)
+            hit(mut a,140+i,rect(x,y,249,36))
+        }
+        button(mut a,mut g,127,108,222,402,146,false)
+        button(mut a,mut g,123,101,388,402,140,false)
+        button(mut a,mut g,121,81,538,402,98,false)
+        button(mut a,mut g,122,82,646,402,98,false)
+        txt(mut g,"${label(a,96)}  $n",rect(222,447,141,39),13.0,WHITE,false,0)
+        if msg==0 {msg=99}
+    }else{
+        for j in 0..6 {
+            let idx=a.lex.group_first.to_u64()+j
+            if idx>=a.lex.user.categories.len(){break}
+            let group=a.lex.user.categories[idx].clone()
+            let count=0u64
+            for item in a.lex.all {if item.category==group.id {count+=1}}
+            let i=j.to_i32()
+            let y=132+i*42
+            if i>0 {line(mut g,238.0,y.to_f32(),720.0,y.to_f32(),0x18ffffff,1.0)}
+            if a.hover==160+i {box(mut g,rect(226,y+2,336,38),8.0,0x14ffffff,0)}
+            txt(mut g,group_name(a,group.id),rect(238,y,258,42),14.0,if a.hover==160+i {RED}else{WHITE},true,0)
+            txt(mut g,"$count",rect(496,y,54,42),13.0,DIM,false,2)
+            hit(mut a,160+i,rect(226,y,336,42))
+            if group.id.starts_with("user-") {
+                txt(mut g,label(a,113),rect(564,y,102,42),13.0,if a.hover==180+i {WHITE}else{RED},false,1)
+                hit(mut a,180+i,rect(564,y,102,42))
+            }
+            toggle(mut g,681,y+11,group.enabled)
+            hit(mut a,170+i,rect(667,y,59,42))
+        }
+        if a.lex.message==0 {msg=126}
+    }
+    if limit(a.lex)>0 {
+        box(mut g,rect(731,132,5,252),3.0,0x12ffffff,0)
+        box(mut g,rect(731,thumb_y(a.lex),5,thumb(a.lex)),3.0,if a.lex.drag>=0 || a.hover==134 {RED}else{0xff917580},0)
+        hit(mut a,134,rect(726,132,16,252))
+    }
+ }else{
+    let word=a.lex.mode==2
+    txt(mut g,label(a,if word {if edit {113}else{127}}else{115}),rect(222,65,512,36),17.0,WHITE,true,0)
+    txt(mut g,label(a,if word {78}else{114}),rect(222,106,522,25),13.0,DIM,false,0)
+    well(mut g,rect(222,136,522,38),a.term)
+    if word {
+        txt(mut g,label(a,79),rect(222,188,522,25),13.0,DIM,false,0)
+        well(mut g,rect(222,218,522,38),a.variants)
+        txt(mut g,label(a,115),rect(222,270,522,25),13.0,DIM,false,0)
+        picker(mut a,mut g,222,296,522)
+    }
+    if edit {button(mut a,mut g,130,116,222,402,110,false)}
+    button(mut a,mut g,124,104,497,402,110,false)
+    button(mut a,mut g,120,if edit {84}else{80},618,402,126,true)
+ }
+ if msg!=0 {
+    let warn=msg==125 || msg==70 || (msg>=88 && msg<=90) || msg==97 || msg==100 || msg==117
+    txt(mut g,label(a,msg),rect(if words {365}else{222},if groups {400}else{444},if words {379}else{522},if groups {49}else{48}),13.0,if warn {0xffffb7ab}else{DIM},false,if words {5}else{3})
+ }
+}

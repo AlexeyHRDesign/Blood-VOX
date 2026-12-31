@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><title>VOX-test</title>
+<style>body{background:#211b20;color:#eee;font:18px Segoe UI;padding:2em}textarea,input,div,button{display:block;width:90%;background:#312830;color:#fff;padding:.6em;margin:1em;border:1px solid #997}</style>
+VOX · local input test
+<textarea id="plain" autofocus></textarea>
+<input id="secret" type="password" autocomplete="off">
+<input id="locked" readonly value="Read only">
+<button id="button">No text input</button>
+<div id="rich" role="textbox" contenteditable="true" tabindex="0"><p><br></p></div>
+<input id="line">
+<input id="valueOnly">
+<button id="blank">Record without a field</button>
+<input id="late">
+<script>
+const plainField=document.querySelector('#plain')
+function mark(){
+ const el=document.activeElement, value=el.value??el.textContent
+ const same=value.length===161&&value===plainField.value&&/[а-я]/i.test(value)
+ const marker=({'Привет мир':'one','Привет море':'two','Привет':'short'})[value]
+ document.title='VOX-local-'+location.hash.slice(1)+'-'+el.id+'-'+(marker||(same?'same':value.length))
+}
+document.addEventListener('focusin',mark)
+document.addEventListener('input',mark)
+plainField.focus()
+mark()
+</script>

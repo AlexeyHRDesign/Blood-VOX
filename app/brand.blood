@@ -1,0 +1,100 @@
+namespace vox
+fn uint(b:[u8],i:u64)->u32 {
+ b[i].to_u32() | (b[i+1].to_u32()<<8) | (b[i+2].to_u32()<<16) | (b[i+3].to_u32()<<24)
+}
+// Only used by the build, before the executable is packaged.
+fn stamp(root:str)->bool needs {Win,std.sys.Fs} {
+ let path="${root}VoxBlood.exe"
+ let ico=read("${root}assets/vox.ico")
+ if ico.len()<118 || ico[4]!=7 {return false}
+ let out=Win.BeginUpdateResourceW(wide(path),0)
+ if out==0 {return false}
+ let id=101u64
+ for file in ["mark.rgba","icons.bin","terms.tsv"] {
+    let data=read("${root}assets/$file")
+    if data.is_empty() || Win.UpdateResourceW(out,10,id,0,data,data.len().to_u32())==0 {
+        let _=Win.EndUpdateResourceW(out,1)
+        return false
+    }
+    id+=1
+ }
+ let group=std.bytes.Bytes.new()
+ group.push_bytes(ico[..6])
+ for i in 0..7 {
+    let at=6+i*16
+    let size=uint(ico,at+8)
+    let off=uint(ico,at+12).to_u64()
+    let end=off+size.to_u64()
+    if end>ico.len() || Win.UpdateResourceW(out,3,i+1,0,ico[off..end],size)==0 {
+        let _=Win.EndUpdateResourceW(out,1)
+        return false
+    }
+    group.push_bytes(ico[at..at+12])
+    group.push_u16_le((i+1).to_u16())
+ }
+ if Win.UpdateResourceW(out,14,1,0,group.view_of(),group.len().to_u32())==0 {let _=Win.EndUpdateResourceW(out,1);return false}
+ Win.EndUpdateResourceW(out,0)!=0
+}
+fn verify(mut a:App)->str needs {Win,std.sys.Fs} {
+ a.demo=true
+ let h=Win.GetModuleHandleW(0)
+ if Win.GetProcAddress(h,b"vox_hud\0")==0 || Win.GetProcAddress(h,b"vox_proc\0")==0 || Win.GetProcAddress(h,b"vox_middle\0")==0 {return "missing callbacks"}
+ let ico=Win.LoadImageW(h,1,1,0,0,64)
+ if ico==0 {return "missing icon"}
+ Win.DestroyIcon(ico)
+ load_icons(mut a)
+ if a.logo.len()!=65536 || a.icons.len()!=176 {return "missing artwork"}
+ load_dict(mut a)
+ if a.lex.all.len()!=220 {return "catalog count"}
+ let count=0u64
+ for entry in a.lex.all {
+    if resolve(a.lex,entry.term)!=entry.term {return entry.term.clone()}
+    for alias in entry.aliases {
+       if resolve(a.lex,alias)!=entry.term {return alias.clone()}
+       count+=1
+    }
+ }
+ if resolve(a.lex,"комфи   юай менеджер")!="ComfyUI Manager" {return "longest"}
+ if resolve(a.lex,"Відкрий комфі юай і запусти вайбкодинг у ві ес код.")!="Відкрий ComfyUI і запусти vibe coding у VS Code." {return "UK"}
+ if resolve(a.lex,"Use comfy UI, git hub copilot and type script.")!="Use ComfyUI, GitHub Copilot and TypeScript." {return "EN"}
+ a.lex.user.categories[1].enabled=false
+ refresh(mut a.lex)
+ if resolve(a.lex,"комфи юай")!="комфи юай" || hints(a.lex).contains("ComfyUI") {return "disabled"}
+ if wide("комфи").len()!=6 {return "utf16"}
+ let custom=mod_dictionary("ModTerm => мод тест\n",false)
+ let standard=mod_dictionary("cg\tOriginalTerm\tмод тест\t\t",true)
+ if custom.len()!=1 || standard.len()!=1 || !mod_dictionary("Good\nBroken =>",false).is_empty() {return "mod parsing"}
+ let lex=Lex {defaults:[custom[0].clone(),standard[0].clone()].to_vec()}
+ lex.user.categories.push(Group {id:"personal"})
+ lex.user.categories.push(Group {id:"cg"})
+ refresh(mut lex)
+ if resolve(lex,"мод тест")!="ModTerm" {return "mod precedence"}
+ lex.user.entries.push(Entry {term:"MyTerm",aliases:["мод тест"].to_vec()})
+ refresh(mut lex)
+ if resolve(lex,"мод тест")!="MyTerm" {return "personal precedence"}
+ let prefs=Preferences {}
+ let _=put_rule(mut prefs,exe_name("C:\\Apps\\Editor.exe"),1)
+ let _=put_rule(mut prefs,"editor.EXE",2)
+ if prefs.rules.len()!=1 || prefs.rules[0].mode!=2 || exe_name("not-an-exe.txt")!="" {return "app rules"}
+ let _=put_rule(mut prefs,"EDITOR.exe",0)
+ if !prefs.rules.is_empty(){return "app rule removal"}
+ "OK 220 terms $count aliases"
+}
+test "legacy personal entries and modern switches" {
+ let s=std.json.decode<UserDict>(r#"{"version":1,"entries":[{"term":"Qt"}],"builtin":false}"#) ?? UserDict {}
+ assert s.entries.len()==1 && s.entries[0].category=="personal" && !s.builtin
+ let modern=std.json.decode<UserDict>(r#"{"version":2,"entries":[],"categories":[{"id":"ai","enabled":false}]}"#) ?? UserDict {}
+ assert modern.categories.len()==1 && !modern.categories[0].enabled
+}
+
+fn packed_bytes(id:u64)->Vec<u8> needs {Win} {
+ let h=Win.GetModuleHandleW(0)
+ let r=Win.FindResourceW(h,id,10)
+ if r==0 {return []}
+ let n=Win.SizeofResource(h,r).to_u64()
+ let ptr=Win.LockResource(Win.LoadResource(h,r))
+ if ptr==0 || n==0 {return []}
+ let buf=Vec.filled<u8>(n,0)
+ Win.copyOut(mut buf,ptr,n)
+ move buf
+}

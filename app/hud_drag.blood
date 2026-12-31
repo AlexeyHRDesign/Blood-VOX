@@ -1,0 +1,32 @@
+namespace vox
+struct HudDrag {movable:bool=false, active:bool=false, dx:i32=0, dy:i32=0}
+fn hud_input(mut a:App,m:Msg)->bool needs {Win,std.sys.Fs} {
+ if a.drag.active && (m.id==0x9215 || a.phase!=0 || a.page!=3 || !a.preview) {
+    a.drag.active=false
+    if Win.GetCapture()==a.h {Win.ReleaseCapture()}
+    save_preferences(mut a)
+ }
+ if m.h==a.hud && m.id==0x201 && a.phase==0 && a.preview && a.page==3 {
+    let r:[i32;4]=[0,0,0,0]
+    Win.GetWindowRect(a.hud,mut r)
+    a.drag.dx=(r[2]-r[0])/2-signed_word(m.lp)
+    a.drag.dy=(r[3]-r[1])/2-signed_word(m.lp>>16)
+    let _=Win.SetCapture(a.h)
+    a.drag.active=Win.GetCapture()==a.h
+    return true
+ }
+ if !a.drag.active || (m.h!=a.h && m.h!=a.hud) || (m.id!=0x200 && m.id!=0x202) {return false}
+ let pt:[i32;2]=[signed_word(m.lp),signed_word(m.lp>>16)]
+ if Win.ClientToScreen(m.h,mut pt)!=0 {
+    a.prefs.positioned=true
+    a.prefs.center_x=pt[0]+a.drag.dx
+    a.prefs.center_y=pt[1]+a.drag.dy
+    a.dirty=true
+ }
+ if m.id==0x202 {
+    a.drag.active=false
+    if Win.GetCapture()==a.h {Win.ReleaseCapture()}
+    save_preferences(mut a)
+ }
+ true
+}

@@ -1,0 +1,5 @@
+ComfyUI => комфи юай | комфи ю ай | Comfy UI | config UI
+PyTorch => пай торч | пайторч
+Stable Diffusion => стейбл диффьюжн
+Blender => блендер
+Blood VOX => блад вокс

@@ -1,0 +1,115 @@
+namespace vox
+fn run(mut a:App,args:Vec<str>) needs {Win,Com,std.sys.Fs,std.tasks.Tasks} {
+ let com=Win.CoInitializeEx(0,2)
+ defer {if com>=0 {Win.CoUninitialize()}}
+ if args.contains("--stamp") {
+    if stamp(a.root) {let _=std.sys.write_text("${a.root}stamp.ok","ok") ?? ()}
+    return
+ }
+ if args.contains("--verify") {let r=verify(mut a);let _=std.sys.write_text("${a.root}validation.txt",r) ?? ();return}
+ if args.contains("--software") {let _=Win.SetEnvironmentVariableW(wide("BLOOD_UI_FORCE_WARP"),wide("1"))}
+ a.testing=args.contains("--test-host")
+ a.fixture=a.testing && args.contains("--test-extensions")
+ a.safe=args.contains("--no-mods") || (a.testing && !a.fixture)
+ if args.len()>=3 && args[args.len()-3]=="--render" {
+    if !a.safe && a.prefs.enabled {load_mods(mut a)}
+    load_icons(mut a)
+    demo(mut a,args[args.len()-2],args[args.len()-1]);return
+ }
+ a.snapshots= !args.contains("--test-no-snapshots")
+ let lock=Win.CreateMutexA(0,0,if a.testing {z("Local\\VoxBlood.D3D12.Test.1")}else{z("Local\\VoxBlood.D3D12.1")})
+ if lock==0 {return}
+ let existing=Win.GetLastError()==183
+ defer Win.CloseHandle(lock)
+ let tray_only=args.contains("--tray")
+ if existing {
+    if !tray_only {
+        let h=Win.FindWindowA(z(window_class(a.testing)),0)
+        if h!=0 {Win.PostMessageW(h,0x8003,0,0)}
+    }
+    return
+ }
+ let hidden=tray_only || !args.contains("--window")
+ load_settings(mut a)
+ load_preferences(mut a)
+ if !a.testing && !a.prefs.own_rules && !a.prefs_error {legacy_rules(mut a)}
+ if !a.safe && a.prefs.enabled {load_mods(mut a)}
+ load_icons(mut a)
+ let module=Win.GetModuleHandleW(0)
+ let proc=Win.GetProcAddress(module,b"vox_proc\0")
+ if proc==0 {return}
+ let bg=Win.CreateSolidBrush(0x110e11)
+ defer Win.DeleteObject(bg)
+ let c=Client {requests:std.sync.Channel.new<Request>(256),replies:std.sync.Channel.new<Reply>(0),current:Atomic.new<u64>(0)}
+ let opened=false
+ scope {
+    let prepare=fork {if hidden {0u64}else{Win.gpu_prepare()}}
+    opened=open_window(mut a,proc,bg)
+    if opened {
+        let h=a.h
+        let root=a.root.clone()
+        let selected=a.prefs.model.clone()
+        let worker=fork {recognize(c,h,root,selected)}
+        load_dict(mut a)
+        a.devices=devices()
+        a.automation=automation()
+        let device=std.tasks.Task.join_ok(move prepare)
+        window_loop(mut a,c,module,device,hidden)
+        c.current.store(0,.Release)
+        std.sync.Channel.close(c.requests)
+        std.tasks.Task.join_ok(move worker)
+    }else{
+        Win.gpu_release_device(std.tasks.Task.join_ok(move prepare))
+    }
+ }
+ let Client {requests,replies,current}=move c
+ std.sync.Channel.release(move requests)
+ std.sync.Channel.release(move replies)
+ let _=Atomic.into_inner(move current)
+ if !opened {return}
+ close_views(mut a)
+ Win.DestroyWindow(a.hud)
+ Win.DestroyWindow(a.h)
+ Win.DeleteObject(a.font)
+ Win.DestroyIcon(a.ico)
+ release(a.automation)
+}
+fn window_loop(mut a:App,c:Client,module:u64,device:u64,hidden:bool) needs {Win,Com,std.sys.Fs,std.tasks.Tasks} {
+ let ok=hidden || start_views(mut a)
+ Win.gpu_release_device(device)
+ if !ok {
+    if !a.testing {let _=Win.MessageBoxW(a.h,wide("Blood UI requires Direct3D 12 and DirectComposition."),wide("VOX"),16)}
+    return
+ }
+ poll_replies(mut a,c)
+ let k=if a.cfg.enabled==1 {a.cfg.shortcut}else{4}
+ if !bind(mut a,k) {a.status=42}
+ tray(mut a,false)
+ if !hidden {restore(a)}else if !a.testing && !a.tray {
+    // Explorer may still be starting at sign-in. Keep servicing speech while waiting.
+    a.tray_retries=15
+    if Win.SetTimer(a.h,2,1000,0)==0 {a.tray_retries=0;request_open(mut a)}
+ }
+ let hook=if a.testing {0u64}else{Win.SetWindowsHookExW(14,Win.GetProcAddress(module,b"vox_middle\0"),module,0)}
+ if !a.testing && hook==0 {a.status=42}
+ let _=Win.SetTimer(a.h,1,28,0)
+ loop {
+    if a.reopen {
+        if !resume_window(mut a,c) {break}
+    }else if !pump(mut a,c) {break}
+ }
+ if hook!=0 {Win.UnhookWindowsHookEx(hook)}
+ Win.KillTimer(a.h,1)
+ if a.tray_retries>0 {Win.KillTimer(a.h,2)}
+ stop(mut a,c,true)
+ Win.UnregisterHotKey(a.h,1)
+ tray(mut a,true)
+}
+pub fn main() {
+ provide {Win,Com,std.Unsafe,std.sys.Host,std.tasks.PoolTasks} {
+    Win.SetProcessDpiAwarenessContext(std.u64.MAX-3)
+    let _=Win.SetEnvironmentVariableW(wide("BLOOD_THREADS"),wide("3"))
+    let a=App {root:folder()}
+    run(mut a,std.os.args())
+ }
+}

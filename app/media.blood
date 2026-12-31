@@ -1,0 +1,60 @@
+namespace vox
+fn audio_chunk(mut a:Decoder,sample:u64)->bool needs {Win,Com} {
+ defer release(sample)
+ let buf=object(sample,41)
+ if buf==0 {return false}
+ defer release(buf)
+ let p=0u64
+ let n=0u32
+ if Com.lock(method(buf,3),buf,mut p,0,mut n)<0 {return false}
+ defer Com.invoke(method(buf,4),buf)
+ if n>3840000 || p==0 {return false}
+ if n>0 {
+    let block=Vec.filled<u8>(n.to_u64(),0)
+    Win.copyOut(mut block,p,n.to_u64())
+    pcm(mut a,block)
+ }
+ !a.sound.failed
+}
+fn decode_file(mut a:Decoder,file:str) needs {Win,Com} {
+ a.sound.failed=true
+ if Win.MFStartup(131184,0)<0 {return}
+ a.sound.media=true
+ let reader=0u64
+ let fmt=0u64
+ if Win.MFCreateSourceReaderFromURL(wide(file.replace("/","\\")),0,mut reader)<0 || reader==0 {return}
+ a.sound.reader=reader
+ if Win.MFCreateMediaType(mut fmt)<0 || fmt==0 {return}
+ defer release(fmt)
+ let guid=method(fmt,24)
+ let attr=method(fmt,21)
+ if Com.guid(guid,fmt,[142,161,235,72,201,248,135,70,191,17,10,116,201,249,106,143],[97,117,100,115,0,0,16,0,128,0,0,170,0,56,155,113])<0 {return}
+ if Com.guid(guid,fmt,[154,76,227,247,232,66,20,71,183,75,203,41,215,44,53,229],[1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113])<0 {return}
+ if Com.attr(attr,fmt,[231,234,174,95,144,2,49,76,158,138,197,52,246,141,157,186],16000)<0 {return}
+ if Com.attr(attr,fmt,[245,139,228,55,94,100,91,76,137,222,173,169,226,155,105,106],1)<0 {return}
+ if Com.attr(attr,fmt,[127,181,222,242,250,64,100,71,170,51,237,79,45,31,246,105],16)<0 {return}
+ if Com.attr(attr,fmt,[48,226,45,50,235,158,189,67,171,122,255,65,34,81,84,29],2)<0 {return}
+ if Com.attr(attr,fmt,[200,117,171,26,239,207,28,69,171,149,172,3,75,142,23,49],32000)<0 {return}
+ let stream=0xfffffffdu32
+ if Com.set_media(method(reader,7),reader,stream,0,fmt)<0 {return}
+ a.sound.failed=false
+}
+fn next_chunk(mut a:Decoder)->bool needs {Win,Com} {
+ let reader=a.sound.reader
+ let stream=0xfffffffdu32
+ let start=Win.GetTickCount64()
+ while reader!=0 && !a.sound.failed {
+    let flags=0u32
+    let sample=0u64
+    if Com.sample(method(reader,9),reader,stream,0,0,mut flags,0,mut sample)<0 {a.sound.failed=true;break}
+    if sample!=0 && !audio_chunk(mut a,sample) {a.sound.failed=true;break}
+    if (flags & 1)!=0 {a.sound.failed=true;break}
+    if (flags & 2)!=0 {break}
+    if Win.GetTickCount64()-start>=20 {return true}
+ }
+ false
+}
+fn close_media(mut s:Sound) needs {Win,Com} {
+ if s.reader!=0 {release(s.reader);s.reader=0}
+ if s.media {Win.MFShutdown();s.media=false}
+}

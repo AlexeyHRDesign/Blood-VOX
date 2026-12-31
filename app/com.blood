@@ -1,0 +1,46 @@
+namespace vox
+// x64 COM slots from the Windows SDK (mfobjects.h, mfreadwrite.h, UIAutomationClient.h).
+shareable extern service Com {
+ @indirect fn target(fp:u64,device:u64,hwnd:u64,above:i32,mut out:u64)->i32
+ @indirect fn attach(fp:u64,h:u64,item:u64)->i32
+ @indirect fn pattern(fp:u64,h:u64,id:i32,@ptr iid:[u8],mut value:u64)->i32
+ @indirect fn drop_ref(fp:u64,h:u64)->u32
+ @indirect fn attr(fp:u64,h:u64,@ptr id:[u8],n:u32)->i32
+ @indirect fn guid(fp:u64,h:u64,@ptr id:[u8],@ptr value:[u8])->i32
+ @indirect fn set_media(fp:u64,h:u64,stream:u32,r:u64,m:u64)->i32
+ @indirect fn sample(fp:u64,h:u64,stream:u32,c:u32,p:u64,mut flags:u32,time:u64,mut value:u64)->i32
+ @indirect fn output(fp:u64,h:u64,mut out:u64)->i32
+ @indirect fn lock(fp:u64,h:u64,mut p:u64,n:u64,mut bytes:u32)->i32
+ @indirect fn invoke(fp:u64,h:u64)->i32
+ @indirect fn number(fp:u64,h:u64,mut out:i32)->i32
+ @indirect fn get(fp:u64,h:u64,num:i32,mut out:u64)->i32
+ @indirect fn set_value(fp:u64,h:u64,value:u64)->i32
+ @indirect fn caret_range(fp:u64,h:u64,mut active:i32,mut range:u64)->i32
+ @indirect fn variant(fp:u64,h:u64,num:i32,@ptr mut out:[u64])->i32
+ @indirect fn compare(fp:u64,h:u64,start:i32,other:u64,end:i32,mut result:i32)->i32
+ @indirect fn shift(fp:u64,h:u64,edge:i32,unit:i32,n:i32,mut moved:i32)->i32
+}
+fn method(h:u64,slot:u64)->u64 needs {Win} {
+ let word:[u64;1]=[0]
+ Win.read64(mut word,h,8)
+ let addr=word[0]+slot*8
+ Win.read64(mut word,addr,8)
+ word[0]
+}
+fn release(h:u64) needs {Win,Com} {if h!=0 {let _=Com.drop_ref(method(h,2),h)}}
+fn object(h:u64,slot:u64)->u64 needs {Win,Com} {
+ if h==0 {return 0}
+ let result=0u64
+ if Com.output(method(h,slot),h,mut result)<0 {return 0}
+ result
+}
+fn number(h:u64,slot:u64)->i32 needs {Win,Com} {
+ let n=0i32
+ if h==0 || Com.number(method(h,slot),h,mut n)<0 {return -1}
+ n
+}
+fn get(h:u64,slot:u64,index:i32)->u64 needs {Win,Com} {
+ let result=0u64
+ if h==0 || Com.get(method(h,slot),h,index,mut result)<0 {return 0}
+ result
+}

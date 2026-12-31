@@ -1,0 +1,191 @@
+namespace vox
+const LAST_LABEL:u64=175
+
+fn tr(language: i32, id: i32) -> str {
+    match id {
+        1 => match language { 1 => "Dictation", 2 => "Диктування", _ => "Диктовка" }
+        2 => match language { 1 => "General", 2 => "Загальні", _ => "Общие" }
+        3 => match language { 1 => "Overlay", 2 => "Оверлей", _ => "Оверлей" }
+        4 => match language { 1 => "Enabled", 2 => "Увімкнено", _ => "Включена" }
+        5 => match language { 1 => "Disabled", 2 => "Вимкнено", _ => "Выключена" }
+        6 => match language { 1 => "Microphone", 2 => "Мікрофон", _ => "Микрофон" }
+        7 => match language { 1 => "Speech language", 2 => "Мова мовлення", _ => "Язык речи" }
+        8 => match language { 1 => "Hold to talk", 2 => "Утримувати", _ => "Удерживать" }
+        9 => match language { 1 => "Try dictation", 2 => "Перевірка диктування", _ => "Проверка диктовки" }
+        10 => match language { 1 => "Ready · on device", 2 => "Готова · локально", _ => "Готова · локально" }
+        11 => match language { 1 => "Loading model…", 2 => "Завантаження моделі…", _ => "Загрузка модели…" }
+        12 => match language { 1 => "System default", 2 => "За замовчуванням", _ => "По умолчанию" }
+        13 => match language { 1 => "Middle mouse button", 2 => "Середня кнопка миші", _ => "Средняя кнопка мыши" }
+        14 => match language { 1 => "Click here and hold your shortcut to speak.", 2 => "Встановіть курсор тут і утримуйте кнопку.", _ => "Поставьте курсор сюда и удерживайте кнопку." }
+        15 => match language { 1 => "Listening…   Esc to cancel", 2 => "Слухаю…   Esc — скасувати", _ => "Слушаю…   Esc — отменить" }
+        16 => match language { 1 => "Transcribing…", 2 => "Розпізнаю…", _ => "Распознаю…" }
+        17 => match language { 1 => "No speech detected", 2 => "Мовлення не розпізнано", _ => "Речь не распознана" }
+        18 => match language { 1 => "Microphone unavailable. Check Windows permissions.", 2 => "Мікрофон недоступний. Перевірте доступ у Windows.", _ => "Микрофон недоступен. Проверьте доступ в Windows." }
+        19 => match language { 1 => "Could not load model", 2 => "Не вдалося завантажити модель", _ => "Не удалось загрузить модель" }
+        20 => match language { 1 => "Text inserted", 2 => "Текст вставлено", _ => "Текст вставлен" }
+        21 => match language { 1 => "Cancelled", 2 => "Скасовано", _ => "Отменено" }
+        22 => match language { 1 => "Dictation paused", 2 => "Диктування призупинено", _ => "Диктовка приостановлена" }
+        23 => match language { 1 => "Interface language", 2 => "Мова інтерфейсу", _ => "Язык интерфейса" }
+        24 => match language { 1 => "Shortcut", 2 => "Гаряча клавіша", _ => "Горячая клавиша" }
+        25 => match language { 1 => "Press a shortcut…", 2 => "Натисніть комбінацію…", _ => "Нажмите сочетание…" }
+        26 => match language { 1 => "Set keyboard shortcut…", 2 => "Призначити комбінацію…", _ => "Назначить сочетание…" }
+        27 => match language { 1 => "Select a text field", 2 => "Виберіть поле введення", _ => "Выберите поле ввода" }
+        28 => match language { 1 => "Open Blood VOX", 2 => "Відкрити Blood VOX", _ => "Открыть Blood VOX" }
+        29 => match language { 1 => "Pause dictation", 2 => "Призупинити", _ => "Приостановить" }
+        30 => match language { 1 => "Resume dictation", 2 => "Увімкнути", _ => "Включить" }
+        31 => match language { 1 => "Quit Blood VOX", 2 => "Вихід", _ => "Выход" }
+        32 => match language { 1 => "Show while recording", 2 => "Показувати під час запису", _ => "Показывать при записи" }
+        33 => match language { 1 => "Timer", 2 => "Таймер", _ => "Таймер" }
+        34 => match language { 1 => "Wave color", 2 => "Колір хвилі", _ => "Цвет волны" }
+        35 => match language { 1 => "Size", 2 => "Розмір", _ => "Размер" }
+        36 => match language { 1 => "Glass opacity", 2 => "Щільність скла", _ => "Плотность стекла" }
+        37 => match language { 1 => "Preview", 2 => "Перегляд", _ => "Предпросмотр" }
+        38 => match language { 1 => "Ruby", 2 => "Рубін", _ => "Рубин" }
+        39 => match language { 1 => "Lavender", 2 => "Лаванда", _ => "Лаванда" }
+        40 => match language { 1 => "Peach", 2 => "Персик", _ => "Персик" }
+        41 => match language { 1 => "White", 2 => "Білий", _ => "Белый" }
+        42 => match language { 1 => "Shortcut unavailable. Try a different one.", 2 => "Комбінація недоступна. Виберіть іншу.", _ => "Сочетание недоступно. Выберите другое." }
+        43 => match language { 1 => "Hold the shortcut while speaking. Release to finish. Esc cancels.", 2 => "Утримуйте кнопку, поки говорите. Відпустіть для завершення. Esc — скасувати.", _ => "Держите кнопку, пока говорите. Отпустите для завершения. Esc — отмена." }
+        44 => match language { 1 => "The microphone is only active during dictation. Audio stays on this computer.", 2 => "Мікрофон працює лише під час диктування. Звук обробляється локально.", _ => "Микрофон работает только при диктовке. Звук обрабатывается локально." }
+        45 => match language { 1 => "Speech stays on this device", 2 => "Мовлення обробляється на цьому пристрої", _ => "Речь обрабатывается на этом устройстве" }
+        46 => match language { 1 => "Focus changed. Your text is available in Blood VOX.", 2 => "Фокус змінився. Текст доступний у Blood VOX.", _ => "Фокус изменился. Текст доступен в Blood VOX." }
+        47 => match language { 1 => "Show last result", 2 => "Показати результат", _ => "Открыть результат" }
+        48 => match language { 1 => "Use Ctrl, Alt or a function key.", 2 => "Використайте Ctrl, Alt або функціональну клавішу.", _ => "Примените Ctrl, Alt или функциональную клавишу." }
+        49 => match language { 1 => "No active text field", 2 => "Немає активного поля", _ => "Нет активного поля ввода" }
+        50 => match language { 1 => "Recognition failed", 2 => "Помилка розпізнавання", _ => "Ошибка распознавания" }
+        51 => match language { 1 => "Insert unconfirmed. Your text is available in Blood VOX.", 2 => "Вставку не підтверджено. Текст доступний у Blood VOX.", _ => "Вставка не подтверждена. Текст доступен в Blood VOX." }
+        52 => match language { 1 => "Text sent to field", 2 => "Текст надіслано в поле", _ => "Текст отправлен в поле" }
+        53 => match language { 1 => "Preview without microphone", 2 => "Перегляд без мікрофона", _ => "Предпросмотр без микрофона" }
+        54 => match language { 1 => "Small", 2 => "Малий", _ => "Минимум" }
+        55 => match language { 1 => "Regular", 2 => "Звичайний", _ => "Обычный" }
+        56 => match language { 1 => "Large", 2 => "Великий", _ => "Крупный" }
+        57 => match language { 1 => "Paused", 2 => "На паузі", _ => "На паузе" }
+        58 => match language { 1 => "Copy", 2 => "Копіювати", _ => "Копировать" }
+        59 => match language { 1 => "Clear", 2 => "Очистити", _ => "Очистить" }
+        60 => match language { 1 => "Restore middle mouse button", 2 => "Відновити середню кнопку миші", _ => "Вернуть среднюю кнопку мыши" }
+        61 => match language { 1 => "Select microphone", 2 => "Вибір мікрофона", _ => "Выбор микрофона" }
+        62 => match language { 1 => "Copied", 2 => "Скопійовано", _ => "Скопировано" }
+        63 => match language { 1 => "Clipboard unavailable", 2 => "Буфер обміну недоступний", _ => "Невозможно открыть буфер обмена" }
+        64 => match language { 1 => "Microphone changed. Select a device.", 2 => "Мікрофон змінено. Виберіть пристрій.", _ => "Другой микрофон. Выберите устройство." }
+        65 => match language { 1 => "Close", 2 => "Закрити", _ => "Закрыть" }
+        66 => match language { 1 => "Minimize", 2 => "Згорнути", _ => "Свернуть" }
+        67 => match language { 1 => "Maximize", 2 => "Розгорнути", _ => "Развернуть" }
+        68 => match language { 1 => "Hold to dictate", 2 => "Утримуйте для диктування", _ => "Зажмите для диктовки" }
+        69 => match language { 1 => "Start at sign-in", 2 => "Запускати при вході у Windows", _ => "Запускать при входе в Windows" }
+        70 => match language { 1 => "Could not save settings", 2 => "Не вдалося зберегти налаштування", _ => "Не удалось сохранить настройки" }
+        71 => match language { 1 => "Русский", 2 => "Русский", _ => "Русский" }
+        72 => match language { 1 => "English", 2 => "English", _ => "English" }
+        73 => match language { 1 => "Українська", 2 => "Українська", _ => "Українська" }
+        74 => match language { 1 => "Microphone off", 2 => "Мікрофон вимкнено", _ => "Микрофон отключён" }
+        75 => match language { 1 => "Open audio", 2 => "Відкрити аудіо", _ => "Открыть аудио" }
+        76 => match language { 1 => "Choose a WAV up to 2 minutes", 2 => "Виберіть WAV до 2 хвилин", _ => "Выберите WAV до 2 минут" }
+        77 => match language { 1 => "Dictionaries", 2 => "Словники", _ => "Словари" }
+        78 => match language { 1 => "Spelling", 2 => "Написання", _ => "Написание" }
+        79 => match language { 1 => "Variants separated by ;", 2 => "Варіанти через ;", _ => "Варианты через ;" }
+        80 => match language { 1 => "Add", 2 => "Додати", _ => "Добавить" }
+        81 => match language { 1 => "Import", 2 => "Імпорт", _ => "Импорт" }
+        82 => match language { 1 => "Export", 2 => "Експорт", _ => "Экспорт" }
+        83 => match language { 1 => "Search dictionary", 2 => "Пошук у словнику", _ => "Поиск по словарю" }
+        84 => match language { 1 => "Save", 2 => "Зберегти", _ => "Сохранить" }
+        85 => match language { 1 => "No matches", 2 => "Немає збігів", _ => "Нет совпадений" }
+        86 => match language { 1 => "Add a term or import a TXT, CSV or JSON file.", 2 => "Додайте слово або імпортуйте TXT, CSV чи JSON.", _ => "Введите первое слово или импортируйте TXT, CSV, JSON." }
+        87 => match language { 1 => "Delete entry?", 2 => "Видалити запис?", _ => "Удалить запись?" }
+        88 => match language { 1 => "Entry already exists.", 2 => "Такий запис уже є.", _ => "Эта запись уже есть." }
+        89 => match language { 1 => "A term or variant is already used. Edit the existing entry.", 2 => "Це слово або варіант уже є. Змініть наявний запис.", _ => "Слово или вариант уже занят. Измените существующую запись." }
+        90 => match language { 1 => "Check format and UTF-8 encoding. No changes made.", 2 => "Перевірте формат і кодування UTF-8. Нічого не змінено.", _ => "Проверьте формат и кодировку UTF-8. Изменения не внесены." }
+        91 => match language { 1 => "New entries", 2 => "Нових записів", _ => "Новых записей" }
+        92 => match language { 1 => "Duplicates", 2 => "Дублікати", _ => "Дубликаты" }
+        93 => match language { 1 => "Skipped conflicts", 2 => "Пропущено через конфлікти", _ => "Пропущено из-за конфликтов" }
+        94 => match language { 1 => "Import new entries?", 2 => "Імпортувати нові записи?", _ => "Импортировать новые записи?" }
+        95 => match language { 1 => "Dictionary saved", 2 => "Словник збережено", _ => "Словарь сохранён" }
+        96 => match language { 1 => "Total", 2 => "Усього", _ => "Всего" }
+        97 => match language { 1 => "Could not load dictionary. Check file.", 2 => "Не вдалося прочитати словник. Перевірте файл.", _ => "Не удалось прочитать словарь. Проверьте файл." }
+        98 => match language { 1 => "Live typing", 2 => "Введення під час мовлення", _ => "Ввод во время речи" }
+        99 => match language { 1 => "Select a term to edit", 2 => "Натисніть на слово, щоб змінити", _ => "Нажмите на слово для редактирования" }
+        100 => match language { 1 => "Enter a term and variants without line breaks.", 2 => "Введіть слово і варіанти без переносів рядків.", _ => "Укажите слово и варианты без переносов строк." }
+        101 => match language { 1 => "Paste list", 2 => "Вставити список", _ => "Вставить список" }
+        102 => match language { 1 => "Only listed variants are replaced", 2 => "Змінюються лише вказані варіанти", _ => "Заменять только явно указанные варианты" }
+        103 => match language { 1 => "Clipboard is empty", 2 => "Буфер порожній", _ => "Буфер пуст" }
+        104 => match language { 1 => "Cancel", 2 => "Скасувати", _ => "Отмена" }
+        105 => match language { 1 => "Text changed. Find the result in Blood VOX.", 2 => "Текст змінено. Результат доступний у Blood VOX.", _ => "Текст изменён. Результат доступен в Blood VOX." }
+        106 => match language { 1 => "Built-in terms", 2 => "Вбудовані терміни", _ => "Встроенные термины" }
+        107 => match language { 1 => "Edit a built-in term to save a personal version", 2 => "Змініть вбудований термін, щоб зберегти свій варіант", _ => "Измените встроенный термин, чтобы сохранить свой вариант" }
+        108 => match language { 1 => "Categories", 2 => "Категорії", _ => "Категории" }
+        109 => match language { 1 => "All active", 2 => "Усі активні", _ => "Все активные" }
+        110 => match language { 1 => "Personal", 2 => "Особисті", _ => "Личные" }
+        111 => match language { 1 => "+  Word", 2 => "+  Слово", _ => "+  Слово" }
+        112 => match language { 1 => "+  Category", 2 => "+  Категорія", _ => "+  Категория" }
+        113 => match language { 1 => "Edit", 2 => "Змінити", _ => "Изменить" }
+        114 => match language { 1 => "Category name", 2 => "Назва категорії", _ => "Название категории" }
+        115 => match language { 1 => "Category", 2 => "Категорія", _ => "Категория" }
+        116 => match language { 1 => "Delete", 2 => "Видалити", _ => "Удалить" }
+        117 => match language { 1 => "Enter a unique name, up to 48 characters.", 2 => "Введіть унікальну назву до 48 символів.", _ => "Укажите уникальное название до 48 символов." }
+        118 => match language { 1 => "Delete this category? Its words will move to Personal.", 2 => "Видалити категорію? Слова перейдуть в «Особисті».", _ => "Удалить категорию? Слова перейдут в «Личные»." }
+        119 => match language { 1 => "Off", 2 => "Вимкнено", _ => "Выкл." }
+        120 => match language { 1 => "‹  Words", 2 => "‹  Слова", _ => "‹  Слова" }
+        121 => match language { 1 => "Add a word or import a list.", 2 => "Додайте слово або імпортуйте список.", _ => "Добавьте слово или импортируйте список." }
+        122 => match language { 1 => "3D Modeling", 2 => "3D-моделювання", _ => "3D-моделирование" }
+        123 => match language { 1 => "Programming", 2 => "Програмування", _ => "Программирование" }
+        124 => match language { 1 => "Vibe Coding", 2 => "Вайбкодинг", _ => "Вайбкодинг" }
+        125 => match language { 1 => "This category is off for dictation.", 2 => "Ця категорія вимкнена для диктування.", _ => "Категория отключена для диктовки." }
+        126 => match language { 1 => "Select a category to view its words.", 2 => "Виберіть категорію, щоб переглянути слова.", _ => "Нажмите на категорию, чтобы посмотреть слова." }
+        127 => match language { 1 => "New word", 2 => "Нове слово", _ => "Новое слово" }
+        128 => match language { 1 => "Hold", 2 => "Утримання", _ => "Удержание" }
+        129 => match language { 1 => "Press", 2 => "Натискання", _ => "Нажатие" }
+        130 => match language { 1 => "Press once to start and again to finish. Esc cancels.", 2 => "Натисніть, щоб почати, і ще раз, щоб завершити. Esc — скасувати.", _ => "Нажмите, чтобы начать, и ещё раз, чтобы закончить. Esc — отмена." }
+        131 => match language { 1 => "Click here, then press your shortcut to start or stop dictation.", 2 => "Встановіть курсор тут. Натисніть кнопку, щоб почати або завершити диктування.", _ => "Поставьте курсор сюда. Нажмите кнопку, чтобы начать или закончить диктовку." }
+        132 => match language { 1 => "Activation", 2 => "Режим активації", _ => "Режим активации" }
+        133 => match language { 1 => "Start with Windows", 2 => "Запускати разом із Windows", _ => "Запускать вместе с Windows" }
+        134 => match language { 1 => "VOX starts in the system tray when you sign in", 2 => "Після входу VOX з’явиться в системному треї", _ => "При входе в систему VOX появится в трее" }
+        135 => match language { 1 => "Check startup permissions in Windows", 2 => "Перевірте дозволи на автозапуск у Windows", _ => "Проверьте разрешения на автозапуск в Windows" }
+        136 => match language { 1 => "Move VOX to a folder with a shorter path", 2 => "Перемістіть VOX до папки з коротшим шляхом", _ => "Переместите VOX в папку с более коротким путём" }
+        137 => match language { 1 => "Turn on to replace the previous VOX path", 2 => "Увімкніть, щоб замінити старий шлях до VOX", _ => "Включите, чтобы заменить прежний путь к VOX" }
+        138 => match language { 1 => "Mods", 2 => "Моди", _ => "Моды" }
+        139 => match language { 1 => "Enable mods", 2 => "Увімкнути моди", _ => "Включить моды" }
+        140 => match language { 1 => "Theme", 2 => "Тема", _ => "Тема" }
+        141 => match language { 1 => "Original", 2 => "Стандартна", _ => "Стандартная" }
+        142 => match language { 1 => "Ocean", 2 => "Океан", _ => "Океан" }
+        143 => match language { 1 => "Mint", 2 => "М’ята", _ => "Мята" }
+        144 => match language { 1 => "Mod files", 2 => "Файли модів", _ => "Файлы модов" }
+        145 => match language { 1 => "Add files to the mods folder, then click Refresh.", 2 => "Додайте файли до папки mods і натисніть «Оновити».", _ => "Добавьте файлы в папку mods и нажмите «Обновить»." }
+        146 => match language { 1 => "Refresh", 2 => "Оновити", _ => "Обновить" }
+        147 => match language { 1 => "Open mods folder", 2 => "Відкрити папку mods", _ => "Открыть папку mods" }
+        148 => match language { 1 => "Mods are off. Your choices are saved.", 2 => "Моди вимкнено. Ваш вибір збережено.", _ => "Моды выключены. Ваш выбор сохранён." }
+        149 => match language { 1 => "Restart without --no-mods to enable mods.", 2 => "Перезапустіть VOX без --no-mods.", _ => "Для включения перезапустите VOX без --no-mods." }
+        150 => match language { 1 => "Transcription model", 2 => "Модель транскрипції", _ => "Модель транскрипции" }
+        151 => match language { 1 => "Add TinyASR model (.tzf)…", 2 => "Додати модель TinyASR (.tzf)…", _ => "Добавить модель TinyASR (.tzf)…" }
+        152 => match language { 1 => "Cannot load this .tzf. The previous model is still active.", 2 => "Не вдалося завантажити .tzf. Попередня модель активна.", _ => "Не удалось загрузить .tzf. Работает прежняя модель." }
+        153 => match language { 1 => "Saved model unavailable. Using the default.", 2 => "Модель недоступна. Активна стандартна.", _ => "Модель недоступна. Используется стандартная." }
+        154 => match language { 1 => "Cannot open the mods folder", 2 => "Не вдалося відкрити папку mods", _ => "Не удалось открыть папку mods" }
+        155 => match language { 1 => "Default · en-ru-uk.tzf", 2 => "Стандартна · en-ru-uk.tzf", _ => "Стандартная · en-ru-uk.tzf" }
+        156 => match language { 1 => "Files refreshed", 2 => "Файли оновлено", _ => "Файлы обновлены" }
+        157 => match language { 1 => "Icons", 2 => "Іконки", _ => "Иконки" }
+        158 => match language { 1 => "Dictionary", 2 => "Словник", _ => "Словарь" }
+        159 => match language { 1 => "Translation", 2 => "Переклад", _ => "Перевод" }
+        160 => match language { 1 => "Sound", 2 => "Звук", _ => "Звук" }
+        161 => match language { 1 => "Reset position", 2 => "Скинути позицію", _ => "Сбросить позицию" }
+        162 => match language { 1 => "Drag the preview to reposition it", 2 => "Перетягніть оверлей мишею", _ => "Перетащите оверлей мышью" }
+        163 => match language { 1 => "Applications", 2 => "Програми", _ => "Приложения" }
+        164 => match language { 1 => "+ Running app", 2 => "+ Відкрита програма", _ => "+ Из запущенных" }
+        165 => match language { 1 => "Choose .exe", 2 => "Вибрати .exe", _ => "Выбрать .exe" }
+        166 => match language { 1 => "Force", 2 => "Примусово", _ => "Принудительно" }
+        167 => match language { 1 => "Block", 2 => "Блокувати", _ => "Блокировать" }
+        168 => match language { 1 => "Remove", 2 => "Видалити", _ => "Удалить" }
+        169 => match language { 1 => "Automatic detection is on for all apps.", 2 => "Для всіх програм діє автовизначення.", _ => "Для всех приложений действует автоопределение." }
+        170 => match language { 1 => "Force records even without a text field. Block disables dictation.", 2 => "Примусовий режим записує навіть без поля вводу. Блокування вимикає диктування.", _ => "«Принудительно» запускает запись даже без поля ввода.\n«Блокировать» отключает диктовку в программе." }
+        171 => match language { 1 => "Rules apply by file name, including all browser tabs.", 2 => "Правило діє за назвою файлу й охоплює всі вкладки браузера.", _ => "Правило действует по имени файла и охватывает все вкладки браузера." }
+        172 => match language { 1 => "No other apps found. Choose an .exe file.", 2 => "Інших програм не знайдено. Виберіть файл .exe.", _ => "Других приложений не найдено. Выберите файл .exe." }
+        174 => match language { 1 => "Copy last result", 2 => "Скопіювати результат", _ => "Скопировать результат" }
+        175 => match language { 1 => "No text field. Copy the result from the tray.", 2 => "Немає поля вводу. Скопіюйте результат із трея.", _ => "Нет поля ввода. Скопируйте результат из трея." }
+        173 => match language { 1 => "Add an app to change how dictation works there.", 2 => "Додайте програму, щоб змінити режим диктування.", _ => "Добавьте приложение, чтобы изменить режим диктовки." }
+        _ => ""
+    }
+}
+
+test "all three interface catalogs are complete" {
+    for lang in 0..3 {
+        for i in 1..(LAST_LABEL+1) {
+            assert tr(lang.to_i32(), i.to_i32()) != ""
+        }
+    }
+}

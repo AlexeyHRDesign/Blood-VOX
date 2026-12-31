@@ -1,0 +1,49 @@
+namespace vox
+
+// HKEY_CURRENT_USER is a sign-extended predefined handle on Windows x64.
+const CURRENT_USER:u64=0xffffffff80000001
+fn startup_key(testing:bool)->str needs {Win} {
+ if testing {
+    let pid=Win.GetCurrentProcessId()
+    return "Software\\VoxBloodD3D12.Test.$pid"
+ }
+ "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+}
+fn startup_command()->str needs {Win} {
+ let file=Vec.filled<u16>(32768,0)
+ let n=Win.GetModuleFileNameW(0,mut file,32768)
+ if n==0 || n>=32768 {return ""}
+ let path=text(file)
+ "\"$path\" --tray"
+}
+// Only the registration is persistent. Never copy this flag into settings.json.
+fn refresh_startup(mut a:App) needs {Win} {
+ let key=wide(startup_key(a.testing))
+ let data=Vec.filled<u16>(262,0)
+ let bytes=524u32
+ let result=Win.RegGetValueW(CURRENT_USER,key,wide("VoxBloodD3D12"),2,0,mut data,mut bytes)
+ let command=startup_command()
+ a.startup=false
+ a.startup_note=0
+ if command=="" || wide(command).len()>261 {a.startup_note=136;return}
+ if result==2 {return}
+ if result!=0 {a.startup_note=135;return}
+ let saved=text(data)
+ if saved==command {a.startup=true}
+ else if saved.starts_with("\"") && saved.ends_with("\\VoxBlood.exe\" --tray") {a.startup_note=137}
+ else {a.startup_note=135}
+}
+fn toggle_startup(mut a:App) needs {Win} {
+ let target= !a.startup
+ refresh_startup(mut a)
+ if a.startup==target || a.startup_note==135 || a.startup_note==136 {return}
+ let key=wide(startup_key(a.testing))
+ let name=wide("VoxBloodD3D12")
+ let result=if target {
+    let cmd=wide(startup_command())
+    if cmd.len()<=1 || cmd.len()>261 {a.startup_note=136;return}
+    Win.RegSetKeyValueW(CURRENT_USER,key,name,1,cmd,(cmd.len()*2).to_u32())
+ }else{Win.RegDeleteKeyValueW(CURRENT_USER,key,name)}
+ refresh_startup(mut a)
+ if result!=0 || a.startup!=target {a.startup_note=135}
+}

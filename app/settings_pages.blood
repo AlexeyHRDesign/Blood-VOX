@@ -1,0 +1,108 @@
+namespace vox
+
+fn nav_symbol(mut g:Canvas,id:i32,y:i32,color:u32) {
+ let c=themed(g.colors,color)
+ if id==163 {
+    box(mut g,rect(24,y-7,16,14),3.0,0,c)
+    line(mut g,24.0,(y-3).to_f32(),40.0,(y-3).to_f32(),c,1.2)
+    line(mut g,29.0,(y-3).to_f32(),29.0,(y+6).to_f32(),c,1.2)
+ }else{
+    for i in 0..4 {
+        let j=i.to_i32()
+        if i==1 {
+            line(mut g,33.0,(y-5).to_f32(),40.0,(y-5).to_f32(),c,1.5)
+            line(mut g,36.5,(y-8).to_f32(),36.5,(y-1).to_f32(),c,1.5)
+        }else{box(mut g,rect(24+(j%2)*9,y-8+(j/2)*9,6,6),1.5,0,c)}
+    }
+ }
+}
+fn pager(mut a:App,mut g:Canvas,prev:i32,first:i32,count:i32,visible:i32,y:i32) needs {Win} {
+ if count<=visible {return}
+ txt(mut g,"${first+1}–${first+visible} / $count",rect(525,y,136,30),12.0,DIM,false,2)
+ for j in 0..2 {
+    let id=prev+j.to_i32()
+    let x=674+j.to_i32()*36
+    let ok=if j==0 {first>0}else{first+visible<count}
+    if ok {hit(mut a,id,rect(x,y,31,30))}
+    box(mut g,rect(x,y,31,30),8.0,if a.hover==id && ok {0xff4d3940}else{0xff31282e},0)
+    txt(mut g,if j==0 {"‹"}else{"›"},rect(x,y-2,31,30),20.0,if ok {WHITE}else{0xff85777f},false,1)
+ }
+}
+fn mods_page(mut a:App,mut g:Canvas) needs {Win} {
+ let on=mods_enabled(a)
+ let count=a.catalog.files.len().to_i32()
+ box(mut g,rect(222,76,522,108),14.0,0xff272125,0x10ffffff)
+ if !a.safe {
+    hit(mut a,400,rect(222,76,522,54))
+ }
+ if a.hover==400 && !a.safe {box(mut g,rect(226,79,514,48),10.0,0x0affffff,0)}
+ txt(mut g,label(a,139),rect(238,76,375,54),14.0,WHITE,false,0)
+ toggle(mut g,692,93,on)
+ line(mut g,238.0,130.0,728.0,130.0,0x1bffffff,1.0)
+ txt(mut g,label(a,140),rect(238,130,171,54),14.0,if on {WHITE}else{DIM},false,0)
+ box(mut g,rect(476,140,252,34),9.0,if a.hover==401 && on {0xff4d3940}else{0xff3b3036},0)
+ box(mut g,rect(488,151,12,12),6.0,if on {RED}else{DIM},0)
+ txt(mut g,theme_name(a,selected_theme(a)),rect(508,139,182,35),13.0,if on {WHITE}else{DIM},false,0)
+ icon(a,mut g,0xe70d,703,152,10,DIM)
+ if on {hit(mut a,401,rect(222,130,522,54))}
+ txt(mut g,label(a,144),rect(222,190,240,42),14.0,WHITE,true,0)
+ pager(mut a,mut g,404,a.catalog.first,count,4,197)
+ let note=if a.safe {149}else if a.catalog.note!=0 {a.catalog.note}else if !on {148}else{0}
+ if count==0 {
+    box(mut g,rect(222,234,522,146),14.0,0xff272125,0x10ffffff)
+    txt(mut g,label(a,if note==0 || note==156 {145}else{note}),rect(248,267,470,80),14.0,DIM,false,4)
+ }else{
+    box(mut g,rect(222,234,522,44*min_i(count,4)),14.0,0xff272125,0x10ffffff)
+    for j in 0..4 {
+        let i=j.to_i32()
+        let index=a.catalog.first+i
+        if index>=count {break}
+        let file=a.catalog.files[index.to_u64()].clone()
+        let parts=file.split("/")
+        let y=234+i*44
+        if i>0 {line(mut g,238.0,y.to_f32(),728.0,y.to_f32(),0x1bffffff,1.0)}
+        if on && a.hover==410+i {box(mut g,rect(226,y+2,514,40),9.0,0x0affffff,0)}
+        let kind=match parts[0] {"icons"=>157,"dictionaries"=>158,"languages"=>159,_=>160}
+        txt(mut g,parts[1],rect(238,y,287,44),14.0,if on {WHITE}else{DIM},false,0)
+        txt(mut g,label(a,kind),rect(526,y,143,44),12.0,DIM,false,2)
+        toggle(mut g,692,y+12,on && !a.prefs.disabled.contains(file))
+        if on {hit(mut a,410+i,rect(222,y,522,44))}
+    }
+ }
+ if note!=0 && (count!=0 || note==156) {txt(mut g,label(a,note),rect(222,409,522,25),12.0,if note==70 || note==154 {0xffffb888}else{DIM},false,0)}
+ if !a.safe {button(mut a,mut g,403,146,222,434,160,false)}
+ button(mut a,mut g,402,147,510,434,234,true)
+}
+fn applications_page(mut a:App,mut g:Canvas) needs {Win} {
+ button(mut a,mut g,430,164,222,76,246,true)
+ button(mut a,mut g,431,165,480,76,264,false)
+ let count=a.prefs.rules.len().to_i32()
+ box(mut g,rect(222,130,522,if count==0 {196}else{min_i(count,5)*48}),14.0,0xff272125,0x10ffffff)
+ if count==0 {
+    txt(mut g,label(a,169),rect(238,174,490,52),14.0,WHITE,true,4)
+    txt(mut g,label(a,173),rect(246,222,474,58),13.0,DIM,false,4)
+ }
+ for j in 0..5 {
+    let i=j.to_i32()
+    let pos=a.rule_first+i
+    if pos>=count {break}
+    let row=a.prefs.rules[pos.to_u64()]
+    let y=130+i*48
+    if i>0 {line(mut g,238.0,y.to_f32(),728.0,y.to_f32(),0x1bffffff,1.0)}
+    txt(mut g,row.name,rect(236,y,185,48),13.0,WHITE,false,0)
+    for k in 0..3 {
+        let n=k.to_i32()
+        let id=440+i*3+n
+        let x=match n {0=>426,1=>560,_=>690}
+        let w=match n {0=>132,1=>126,_=>40}
+        let selected=n<2 && row.mode==n+1
+        if selected || a.hover==id {box(mut g,rect(x,y+8,w,32),9.0,if selected {if n==0 {0xff344a44}else{0xff652e3d}}else{0xff40353b},0)}
+        if n==2 {icon(a,mut g,0xe74d,x+12,y+16,16,if a.hover==id {RED}else{DIM})}
+        else {txt(mut g,label(a,166+n),rect(x,y,w,48),12.0,if selected {WHITE}else{DIM},selected,1)}
+        hit(mut a,id,rect(x,y+4,w,40))
+    }
+ }
+ pager(mut a,mut g,432,a.rule_first,count,5,376)
+ txt(mut g,label(a,if a.rule_note!=0 {a.rule_note}else{170}),rect(222,406,522,44),13.0,if a.rule_note!=0 {0xffffb888}else{WHITE},false,3)
+ txt(mut g,label(a,171),rect(222,450,522,34),12.0,DIM,false,3)
+}

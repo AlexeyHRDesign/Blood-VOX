@@ -1,0 +1,88 @@
+namespace vox
+// Blood UI 0.0.28. The Windows surface ABI is defined in pkg/ui/win/ui_win.h.
+// Each window owns one persistent swap chain, its frame storage and texture cache.
+struct Texture { key:u64, id:u32 }
+struct Canvas {
+ colors:Palette=Palette {},
+ gpu:u64=0, device:u64=0, target:u64=0, visual:u64=0, generation:u64=0,
+ w:i32=0, h:i32=0, scale:f32=1.0, x:f32=0.0, y:f32=0.0,
+ clip:u32=ui.engine.NO_CLIP, layer:u32=0,
+ fb:ui.engine.FrameBuffers=ui.engine.FrameBuffers.empty(),
+ textures:Vec<Texture> = [], frames:u64=0
+}
+fn shutdown(mut g:Canvas) needs {Win,Com} {
+ release(g.visual)
+ release(g.target)
+ release(g.device)
+ if g.gpu!=0 {Win.gpu_destroy(g.gpu)}
+ g=Canvas {}
+}
+fn close_views(mut a:App) needs {Win,Com} {
+ shutdown(mut a.meter_view)
+ shutdown(mut a.view)
+}
+fn surface(mut g:Canvas,h:u64,w:i32,height:i32,hud:bool,warp:bool)->bool needs {Win,Com} {
+ // UiWinSurface, Windows x64. kind 0 is headless, 1 is a premultiplied DirectComposition surface, 2 is a DXGI flip-discard HWND.
+ let args:[u64;3]=[if h==0 {0}else if hud {1}else{2},h,(if hud {256u64}else{0u64})+if warp {1u64}else{0u64}]
+ let gpu=Win.gpu_create(args,w.to_u32(),height.to_u32(),1.0)
+ if gpu==0 {return false}
+ g.gpu=gpu
+ g.w=w
+ g.h=height
+ let _=Win.gpu_face(gpu,16,b"Segoe UI",8,0)
+ let _=Win.gpu_face(gpu,17,b"Segoe UI",8,3)
+ let _=Win.gpu_face(gpu,18,b"Georgia",7,3)
+ if !hud {return true}
+ // IDCompositionDevice, IDCompositionTarget and IDCompositionVisual (dcomp.h).
+ let iid:[u8;16]=[0x3a,0xa9,0x7e,0xc3,0xaa,0xe7,0x0d,0x45,0xb1,0x6f,0x97,0x46,0xcb,0x04,0x07,0xf3]
+ let d=0u64
+ if Win.DCompositionCreateDevice(0,iid,mut d)<0 {return false}
+ g.device=d
+ let target=0u64
+ if Com.target(method(d,6),d,h,0,mut target)<0 {return false}
+ g.target=target
+ g.visual=object(d,7)
+ g.visual!=0 && Com.attach(method(target,3),target,g.visual)>=0
+}
+fn start_views(mut a:App)->bool needs {Win,Com} {
+ let r:[i32;4]=[0,0,0,0]
+ Win.GetClientRect(a.h,mut r)
+ if surface(mut a.view,a.panel,r[2],r[3],false,false) {return true}
+ shutdown(mut a.view)
+ false
+}
+fn frame(mut g:Canvas,w:i32,h:i32,k:f32)->bool needs {Win} {
+ g.fb.clear()
+ g.x=0.0
+ g.y=0.0
+ g.scale=k
+ g.clip=ui.engine.NO_CLIP
+ g.layer=0
+ if g.w!=w || g.h!=h {
+    if Win.gpu_resize(g.gpu,w.to_u32(),h.to_u32(),1.0)==0 {return false}
+    g.w=w
+    g.h=h
+ }
+ true
+}
+fn submit(gpu:u64,b:ui.engine.FrameBuffers)->u64 needs {Win} {
+ Win.gpu_render(gpu,b.quads,b.quads.len().to_u32(),b.tris,b.tris.len().to_u32(),
+    b.runs,b.runs.len().to_u32(),b.text,b.text.len(),b.strokes,b.strokes.len().to_u32(),
+    b.images,b.images.len().to_u32(),b.clips,b.clips.len().to_u32(),0.0,0)
+}
+fn present(mut g:Canvas)->bool needs {Win,Com} {
+ if submit(g.gpu,g.fb)==0 {
+    if Win.gpu_recover(g.gpu)==0 || submit(g.gpu,g.fb)==0 {return false}
+    g.generation=0
+ }
+ if g.device!=0 {
+    let gen=Win.gpu_gen(g.gpu)
+    if g.frames==0 || gen!=g.generation {
+        let chain=Win.gpu_chain(g.gpu)
+        if chain==0 || Com.attach(method(g.visual,15),g.visual,chain)<0 || Com.invoke(method(g.device,3),g.device)<0 {return false}
+        g.generation=gen
+    }
+ }
+ g.frames+=1
+ true
+}

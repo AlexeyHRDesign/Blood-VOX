@@ -1,0 +1,129 @@
+namespace vox
+// JSON may contain strings, records, or both. Split only at array depth one.
+@derive(std.Json) struct ShortRow {term:str,category:str="personal",aliases:str=""}
+fn list_json(raw:str)->Vec<Entry> {
+ let body=raw.trim()
+ let result:Vec<Entry> = []
+ if !body.starts_with("[") || !body.ends_with("]") {return []}
+ let level=0i32
+ let quoted=false
+ let escaped=false
+ let pos=1u64
+ for i in 1..body.len() {
+    let ch=body.byte(i)
+    if quoted {
+        if escaped {escaped=false}
+        else if ch==92 {escaped=true}
+        else if ch==34 {quoted=false}
+        continue
+    }
+    if ch==34 {quoted=true;continue}
+    if ch==91 || ch==123 {level+=1;continue}
+    if level==0 && (ch==44 || ch==93) {
+        let token=body[pos..i].trim()
+        if token.starts_with("\"") {
+            let name=std.json.decode<str>(token) ?? ""
+            if name=="" {return []}
+            result.push(Entry {term:move name})
+        }else{
+            let row=std.json.decode<Entry>(token) catch {_=>{
+                let item=std.json.decode<ShortRow>(token) catch {_=>return []}
+                Entry {term:item.term.clone(),aliases:names(item.aliases),category:item.category.clone()}
+            }}
+            result.push(move row)
+        }
+        pos=i+1
+    }else if ch==93 || ch==125 {level-=1}
+ }
+ if level!=0 || quoted || pos!=body.len() {return []}
+ move result
+}
+fn parse_row(line:str,separator:u8)->Vec<str> {
+ let fields:Vec<str> = []
+ let v=std.bytes.Bytes.new()
+ let quoted=false
+ let closed=false
+ let i=0u64
+ while i<line.len() {
+    let ch=line.byte(i)
+    i+=1
+    if ch==34 {
+        if quoted && i<line.len() && line.byte(i)==34 {v.push_byte(34);i+=1}
+        else if quoted {closed=true;quoted=false}
+        else if v.len()==0 && !closed {quoted=true}
+        else {return []}
+    }else if ch==separator && !quoted {
+        fields.push((v.to_str() ?? "").trim())
+        v.clear()
+        closed=false
+    }else if !closed {v.push_byte(ch)}
+    else if ch!=32 {return []}
+ }
+ if quoted {return []}
+ fields.push((v.to_str() ?? "").trim())
+ move fields
+}
+fn valid_term(s:str)->bool needs {Win} {
+ if s.trim()=="" || wide(s).len()>161 || s.contains("|") || s.contains(";") {return false}
+ for c in s.chars() {if c<32 || c==127 || c==65279 {return false}}
+ true
+}
+fn merge_terms(mut a:App,raw:str) needs {Win,std.sys.Fs} {
+ let s=raw.trim()
+ if s=="" || s.len()>67108864 {a.lex.message=90;return}
+ let imported=if s.starts_with("{") {std.json.decode<UserDict>(s) catch {_=>{a.lex.message=90;return}}}
+ else {UserDict {entries:if s.starts_with("[") {list_json(s)}else{rows_from(s)}}}
+ if imported.entries.is_empty() {a.lex.message=90;return}
+ let user=a.lex.user.clone()
+ let n=user.entries.len()
+ let seen=Set.new<str>()
+ let duplicates=0u64
+ let conflicts=0u64
+ for row in imported.entries {
+    if !valid_term(row.term) || row.aliases.len()>64 {a.lex.message=90;return}
+    let key=fold(row.term)
+    if seen.contains(key) || a.lex.keys.contains(key) {duplicates+=1;continue}
+    let clash=false
+    for word in row.aliases {
+        if !valid_term(word) {a.lex.message=90;return}
+        if seen.contains(fold(word)) || a.lex.keys.contains(fold(word)) {clash=true}
+    }
+    if clash {conflicts+=1;continue}
+    let _=seen.insert(key.clone())
+    for word in row.aliases {let _=seen.insert(fold(word))}
+    let e=row.clone()
+    if a.lex.filter!="" {e.category=a.lex.filter.clone()}
+    else if row.category.starts_with("user-") {
+        let name=""
+        let active=true
+        for g in imported.categories {if g.id==row.category {name=g.name.clone();active=g.enabled}}
+        if name.trim()=="" || wide(name).len()>49 {a.lex.message=117;return}
+        let id=""
+        let seq=user.categories.len()
+        for g in user.categories {if fold(g.name)==fold(name) {id=g.id.clone()}}
+        if id=="" {
+            loop {
+                let exists=false
+                for g in user.categories {if g.id=="user-$seq" {exists=true}}
+                if !exists {break}
+                seq+=1
+            }
+            id="user-$seq"
+            user.categories.push(Group {id:id.clone(),name:name.clone(),enabled:active})
+        }
+        e.category=id.clone()
+    }else if group_name(a,e.category)=="" {e.category="personal"}
+    user.entries.push(move e)
+ }
+ let count=user.entries.len()-n
+ if count==0 {a.lex.message=if conflicts>0 {89}else{88};return}
+ let report="${label(a,91)}: $count\n${label(a,92)}: $duplicates\n${label(a,93)}: $conflicts"
+ if Win.MessageBoxW(a.h,wide(report),wide(label(a,94)),36)==6 {commit_dict(mut a,user,0)}
+}
+test "mixed dictionary import and quoted columns" {
+ let v=list_json(r#"["Qt",{"term":"GPU","aliases":"джи пи ю; видеокарта"}]"#)
+ assert v.len()==2 && v[1].aliases.len()==2
+ assert list_json("[{}]").is_empty()
+ let x=parse_row("CG,\"a,b\"",44)
+ assert x.len()==2 && x[1]=="a,b"
+}

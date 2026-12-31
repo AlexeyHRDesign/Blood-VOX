@@ -1,0 +1,63 @@
+namespace vox
+
+struct InputTarget {field:u64=0, sci:Vec<u64> = [], runtime:Vec<i32> = []}
+fn focused_field(top:u64)->u64 needs {Win} {
+ if top==0 || top!=Win.GetForegroundWindow() {return 0}
+ let info=Vec.filled<u64>(9,0)
+ info[0]=72
+ let tid=Win.GetWindowThreadProcessId2(top,0)
+ if tid==0 || Win.GetGUIThreadInfo(tid,mut info)==0 {return 0}
+ let f=info[2]
+ if f==0 || Win.IsWindowEnabled(f)==0 || Win.IsWindowVisible(f)==0 || Win.GetAncestor(f,2)!=top {return 0}
+ f
+}
+fn field_class(f:u64)->str needs {Win} {
+ let cls=Vec.filled<u8>(128,0)
+ let n=Win.GetClassNameA(f,mut cls,128)
+ if n<=0 {return ""}
+ fold(std.text.from_utf8_lossy(cls[..n.to_u64()]))
+}
+fn writable_edit(f:u64)->bool needs {Win} {
+ if (Win.GetWindowLongW(f,-16) & 0x820)!=0 {return false}
+ let result=0u64
+ Win.SendMessageTimeoutW(f,0xd2,0,0,3,75,mut result)!=0 && result==0
+}
+// Scalar Scintilla queries only. The document token is compared for equality,
+// never dereferenced. Position and anchor are byte offsets, not UTF-16 offsets.
+fn sci_state(f:u64)->Vec<u64> needs {Win} {
+ let state:Vec<u64> = []
+ // GETREADONLY, GETSELECTIONS, GETDOCPOINTER, GETCURRENTPOS, GETANCHOR, GETLENGTH
+ for id in [2140u32,2570u32,2357u32,2008u32,2009u32,2006u32] {
+    let value=0u64
+    if Win.SendMessageTimeoutW(f,id,0,0,3,75,mut value)==0 {return []}
+    if (id==2140 && value!=0) || (id==2570 && value!=1) || (id==2357 && value==0) {return []}
+    state.push(value)
+ }
+ move state
+}
+// Reuse the same eligibility decision for the mouse hook and actual activation.
+// An explicit native rejection must not fall through to relaxed UI Automation.
+fn input_target(a:App)->InputTarget needs {Win,Com} {
+ let f=focused_field(a.top)
+ if f==0 {return InputTarget {}}
+ let name=field_class(f)
+ if name=="scintilla" {
+    let state=sci_state(f)
+    if state.is_empty() {return InputTarget {}}
+    return InputTarget {field:f,sci:move state}
+ }
+ if name=="edit" || name.starts_with("richedit") {
+    if writable_edit(f) {return InputTarget {field:f}}
+    return InputTarget {}
+ }
+ if name=="" {return InputTarget {}}
+ InputTarget {runtime:accessible_id(a)}
+}
+fn valid(a:App)->bool needs {Win,Com} {
+ if !a.runtime.is_empty() {return accessible_id(a)==a.runtime}
+ if a.target==a.edit {return true}
+ if a.target==0 || focused_field(a.top)!=a.target {return false}
+ let name=field_class(a.target)
+ if !a.sci.is_empty() {return name=="scintilla" && sci_state(a.target)==a.sci && focused_field(a.top)==a.target}
+ (name=="edit" || name.starts_with("richedit")) && writable_edit(a.target)
+}

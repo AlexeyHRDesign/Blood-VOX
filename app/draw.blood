@@ -1,0 +1,114 @@
+namespace vox
+const WHITE:u32=0xfffff3ec
+const DIM:u32=0xffc6b7bb
+const RED:u32=0xffff6175
+const DARK:u32=0xff200910
+const WELL:u32=0xff110e11
+fn rect(x:i32,y:i32,w:i32,h:i32)->ui.Rect {ui.Rect.new(x.to_f32(),y.to_f32(),w.to_f32(),h.to_f32())}
+fn hit(mut a:App,id:i32,r:ui.Rect) {a.hits.push(Target {id,area:r})}
+fn locate(a:App,x:f32,y:f32)->i32 {
+ for item in a.hits {if item.area.contains(x,y){return item.id}}
+ 0
+}
+fn tone(i:i32)->u32 { match i {0=>0xffff354f,1=>0xffc7afff,2=>0xffffb98e,_=>0xfff8fafc} }
+fn ink(c:u32)->ui.Color {
+ // Preserve the contrast of translucent separators over the dark panels in linear light.
+ let rgb=c & 0xffffff
+ let alpha=(c>>24).to_f32()/255.0
+ let opacity=if rgb==0xffffff && alpha<1.0 {alpha*(0.16+alpha*0.84)}
+    else if c==0x46df233e {0.102}
+    else if c==0xa4ff8f99 {0.47}
+    else {alpha}
+ ui.Color.from_rgb(rgb,opacity)
+}
+fn place(g:Canvas,r:ui.Rect)->ui.Rect {
+ ui.Rect.new((g.x+r.x)*g.scale,(g.y+r.y)*g.scale,r.w*g.scale,r.h*g.scale)
+}
+fn bounds(g:Canvas)->ui.Rect {rect(0,0,g.w,g.h)}
+fn themed(p:Palette,c:u32)->u32 {
+ if c==0xff191519 {return p.background}
+ if c==0xff272125 {return p.panel}
+ if p.accent==0 {return c}
+ match c {
+    0xffff6175 | 0xffff465e | 0xffff4258 | 0xfff84660=>p.accent
+    0x46df233e=>0x46000000 | (p.accent & 0xffffff)
+    _=>c
+ }
+}
+fn shape(mut g:Canvas,r:ui.Rect,rad:f32,c:u32,edge:u32,w:f32) {
+ let q=ui.engine.quad(place(g,r),bounds(g),ui.engine.QUAD_RECT,g.layer,rad*g.scale,w*g.scale,ink(themed(g.colors,c)),ink(themed(g.colors,edge)),0.0,0.0,0.0,1.0)
+ g.fb.quads.push(q.with_clip_ix(g.clip))
+}
+fn ring(mut g:Canvas,r:ui.Rect,rad:f32,c:u32,w:f32) {
+ shape(mut g,r,rad,0,c,w)
+}
+fn box(mut g:Canvas,r:ui.Rect,rad:f32,c:u32,edge:u32) {
+ shape(mut g,r,rad,c,edge,if edge==0 {0.0}else{1.0})
+}
+fn gradient(mut g:Canvas,r:ui.Rect,rad:f32,top:u32,bottom:u32) {
+ let q=ui.engine.gradient_quad(place(g,r),bounds(g),g.layer,rad*g.scale,ink(top),ink(bottom),true,0.0,0.0,1.0)
+ g.fb.quads.push(q.with_clip_ix(g.clip))
+}
+fn line(mut g:Canvas,x:f32,y:f32,x2:f32,y2:f32,c:u32,w:f32) {
+ let p=place(g,ui.Rect.new(x,y,x2-x,y2-y))
+ let len=std.f32.sqrt(p.w*p.w+p.h*p.h)
+ let s=ui.engine.stroke_inst(p.x,p.y,p.x+p.w*0.5,p.y+p.h*0.5,p.right(),p.bottom(),w*g.scale*0.5,len,0.0,len,0.0,0.0,255,ui.engine.STROKE_LINE,3,ink(c),1.0,g.clip)
+ g.fb.strokes.push(s.with_band(g.layer>>8))
+}
+fn txt(mut g:Canvas,s:str,r:ui.Rect,size:f32,color:u32,bold:bool,align:i32) needs {Win} {
+ let c=themed(g.colors,color)
+ if s.is_empty() {return}
+ let face:u8=if s=="Blood" && size==20.0 {18}else if bold {17}else{16}
+ let pos=g.fb.text.len()
+ for i in 0..s.len() {g.fb.text.push(s.byte(i))}
+ let pad=size/6.0
+ let p=place(g,ui.Rect.new(r.x+pad,r.y+1.0,r.w-2.0*pad,r.h))
+ let single=align<3 || Win.measure(Win.gpu_text(g.gpu),1.0,s,s.len(),size*g.scale,face.to_u32(),0,0)<=p.w
+ let al=(if g.layer!=0 {ui.engine.RUN_OVERLAY}else{0u8}) | (align%3).to_u8() | (if single {ui.engine.RUN_TRIM_CAP}else{0u8})
+ let run=ui.engine.text_run(p,p,pos.to_u32(),s.len().to_u32(),size*g.scale,face,al,((c>>16)&255).to_u8(),((c>>8)&255).to_u8(),(c&255).to_u8(),(c>>24).to_u8())
+ g.fb.runs.push(run)
+}
+fn image_box(mut g:Canvas,id:u32,r:ui.Rect) {
+ if id==0 {return}
+ let im=ui.engine.image_inst(place(g,r),bounds(g),ui.ImageId {raw:id},g.layer,1.0)
+ g.fb.images.push(im)
+}
+fn icon(a:App,mut g:Canvas,code:i32,x:i32,y:i32,size:i32,color:u32) needs {Win} {
+ let c=themed(g.colors,color)
+ let w=roundi(size.to_f32()*g.scale)
+ let best=0u64
+ let dist:i32=10000
+ for i in 0..a.icons.len(){
+    if a.icons[i].code==code {
+        let d=a.icons[i].size-w
+        let diff=if d<0 {0-d}else{d}
+        if diff<dist {dist=diff;best=i}
+    }
+ }
+ if dist==10000 {return}
+ let key=pair(c,best.to_u32()+1)
+ let id=0u32
+ for item in g.textures {if item.key==key {id=item.id;break}}
+ if id==0 {
+    let src=a.icons[best]
+    let pixels=Vec.with_capacity<u32>(src.mask.len())
+    let rgb=((c & 255)<<16) | (c & 0xff00) | ((c>>16)&255)
+    for v in src.mask {pixels.push(rgb | (v.to_u32()<<24))}
+    id=Win.gpu_image(g.gpu,0,pixels,pixels.len()*4,src.size.to_u32(),src.size.to_u32())
+    if id!=0 {g.textures.push(Texture {key,id})}
+ }
+ image_box(mut g,id,rect(x,y,size,size))
+}
+fn mark(a:App,mut g:Canvas,x:f32,y:f32,k:f32) needs {Win} {
+ let id=0u32
+ for item in g.textures {if item.key==0 {id=item.id;break}}
+ if id==0 {
+    id=Win.gpu_logo(g.gpu,0,a.logo,a.logo.len(),128,128)
+    if id!=0 {g.textures.push(Texture {key:0,id})}
+ }
+ image_box(mut g,id,ui.Rect.new(x,y,k*64.0,k*64.0))
+}
+fn toggle(mut g:Canvas,x:i32,y:i32,on:bool) needs {Win} {
+ box(mut g,rect(x,y,36,21),11.0,if on {0xffff4258}else{0xff56444b},0)
+ box(mut g,rect(x+if on {18}else{3},y+3,15,15),8.0,WHITE,0)
+}

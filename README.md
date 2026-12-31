@@ -9,7 +9,13 @@ I started Blood VOX with a question. Could I write an entire Windows dictation a
 
 This is my personal experiment. I wrote the app in Blood, from the global shortcut and tray icon to the Direct3D 12 interface. [TinyASR](https://github.com/dkaraush/tinyasr) handles speech recognition locally. The model comes in the ZIP, so you can unplug the network before you say your first word.
 
+[Explore the Blood source](app) · [Build from source](BUILD.md) · [Example mods](examples/mods)
+
 ## Quick start
+
+![A cursor enters Try dictation. Holding the middle mouse button brings up the waveform and the sentence appears as VOX recognizes it.](media/quick-start.gif)
+
+*Recorded in the built-in editor with an English speech sample and live TinyASR output. The cursor and button labels are annotations.*
 
 1. Extract the whole ZIP. Keep **models** and **licenses** next to **VoxBlood.exe**.
 2. Run **VoxBlood.exe**. Click its system tray icon to open settings and choose your speech language.
@@ -42,4 +48,4 @@ Closing the window keeps VOX in the tray. To stop it completely, quit from the t
 
 Thanks to [Anomaly](https://github.com/anomalyco) for [Blood](https://github.com/anomalyco/blood), and to [Dmytro Karaush](https://github.com/dkaraush) and the [Telegram team](https://huggingface.co/TelegramMessenger/TinyASR) for making TinyASR available to developers. [Pavel Durov wrote about the project here](https://t.me/durov/585). [Silero VAD](https://github.com/snakers4/silero-vad) detects speech.
 
-This is an independent experiment. This repository hosts the Windows builds and usage guide.
+The interface uses [Tabler Icons](https://github.com/tabler/tabler-icons). Blood VOX is an independent personal project.

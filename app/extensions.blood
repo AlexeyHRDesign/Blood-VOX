@@ -1,0 +1,162 @@
+namespace vox
+
+@derive(std.Json) struct Preferences {
+ positioned:bool=false, center_x:i32=0, center_y:i32=0,
+ rules:Vec<AppRule> = [], own_rules:bool=false,
+ enabled:bool=true, disabled:Vec<str> = [], theme:str="theme.json",
+ model:str="", paths:Vec<str> = [], language:str=""
+}
+struct Catalog {
+ themes:Vec<str> = [], files:Vec<str> = [], first:i32=0, note:i32=0
+}
+fn preferences_path(a:App)->str {
+ if a.fixture {return "${a.root}test-extensions.json"}
+ "${a.profile}/extensions.json"
+}
+fn load_preferences(mut a:App) needs {std.sys.Fs} {
+ if a.testing && !a.fixture {return}
+ let path=preferences_path(a)
+ if !(std.sys.Fs.exists(path) ?? false) {return}
+ let raw=std.sys.Fs.read_text(path) ?? ""
+ a.prefs=std.json.decode<Preferences>(raw) catch {_=>{a.prefs_error=true;Preferences {}}}
+}
+fn save_preferences(mut a:App) needs {Win,std.sys.Fs} {
+ if a.testing && !a.fixture {return}
+ if a.prefs_error || !atomic(preferences_path(a),std.json.encode(a.prefs)) {
+    a.status=70
+    a.catalog.note=70
+ }
+}
+fn theme_file(s:str)->bool {
+ s.ends_with(".json") && !s.contains("/") && !s.contains("\\") && !s.contains(":") && !s.contains("\0")
+}
+fn valid_theme(path:str)->bool needs {std.sys.Fs} {
+ let t=std.json.decode<Theme>(mod_text(path,4096)) catch {_=>return false}
+ theme_rgb(t.accent,0)!=0 || theme_rgb(t.background,0)!=0 || theme_rgb(t.panel,0)!=0
+}
+fn scan_catalog(mut a:App) needs {std.sys.Fs} {
+ let dir="${a.root}mods"
+ let themes:Vec<str> = []
+ let files:Vec<str> = []
+ for category in ["themes","icons","languages","sounds","dictionaries"] {
+    let listing=std.sys.Fs.list("$dir/$category") ?? []
+    for item in listing {
+        if item.kind!=.File {continue}
+        let name=item.name.clone()
+        let relative="$category/$name"
+        if category=="themes" {
+            if theme_file(name) && valid_theme("$dir/$relative") {themes.push(move name)}
+        }else if (category=="dictionaries" && (name.ends_with(".txt") || name.ends_with(".tsv"))) ||
+          relative=="icons/vox.ico" || relative=="icons/mark.rgba" || relative=="icons/icons.bin" ||
+          relative=="languages/ru.tsv" || relative=="languages/en.tsv" || relative=="languages/uk.tsv" || relative=="sounds/done.wav" {
+            files.push(move relative)
+        }
+    }
+ }
+ themes.sort()
+ files.sort()
+ a.catalog.themes=["default","ocean","mint"].to_vec()
+ for file in themes {a.catalog.themes.push(file.clone())}
+ a.catalog.files=move files
+ scroll_mods(mut a.catalog,0)
+}
+fn scroll_mods(mut cat:Catalog,delta:i32) {
+ cat.first=std.num.clamp<i32>(cat.first+delta,0,std.num.max<i32>(0,cat.files.len().to_i32()-4))
+}
+fn theme_name(a:App,id:str)->str {
+ match id {
+    "default"=>label(a,141)
+    "ocean"=>label(a,142)
+    "mint"=>label(a,143)
+    _=>if theme_file(id) && id.len()>5 {id[..id.len()-5].clone()}else{label(a,141)}
+ }
+}
+fn mods_enabled(a:App)->bool {a.prefs.enabled && !a.safe}
+fn selected_theme(a:App)->str {
+ if !mods_enabled(a) || !a.catalog.themes.contains(a.prefs.theme) {return "default"}
+ a.prefs.theme.clone()
+}
+fn clear_images(mut g:Canvas) needs {Win} {
+ if g.gpu!=0 {for t in g.textures {Win.gpu_release_image(g.gpu,t.id)}}
+ g.textures.clear()
+}
+fn apply_mods(mut a:App) needs {Win,std.sys.Fs} {
+ a.mods=Mods {}
+ if mods_enabled(a) {load_mods(mut a)}
+ clear_images(mut a.view)
+ clear_images(mut a.meter_view)
+ load_icons(mut a)
+ let previous=a.lex.editing
+ let edited=if a.lex.mode==2 && previous>=0 && previous.to_u64()<a.lex.all.len() {a.lex.all[previous.to_u64()].term.clone()}else{""}
+ let query=read_field(a.search)
+ load_defaults(mut a)
+ refresh(mut a.lex)
+ if a.lex.mode==3 {a.lex.editing=previous}
+ if edited!="" {
+    for i in 0..a.lex.all.len() {if a.lex.all[i].term==edited {a.lex.editing=i.to_i32();break}}
+ }
+ if query!="" {search(mut a.lex,query)}
+ let _=Win.SendText(a.search,5377,1,wide(label(a,83)))
+ let next=window_icon(a,Win.GetModuleHandleW(0))
+ if next!=0 {
+    let old=a.ico
+    a.ico=next
+    let _=Win.SetClassLongPtrW(a.h,-14,next)
+    let _=Win.SetClassLongPtrW(a.h,-34,next)
+    let _=Win.SendMessageW(a.h,128,0,next)
+    let _=Win.SendMessageW(a.h,128,1,next)
+    tray(mut a,false)
+    if old!=0 && old!=next {Win.DestroyIcon(old)}
+ }
+ a.dirty=true
+}
+fn choose_theme(mut a:App,index:i32) needs {Win,std.sys.Fs} {
+ if !mods_enabled(a) || index<0 || index.to_u64()>=a.catalog.themes.len() {return}
+ a.prefs.theme=a.catalog.themes[index.to_u64()].clone()
+ a.catalog.note=0
+ apply_mods(mut a)
+ save_preferences(mut a)
+}
+fn mods_action(mut a:App,id:i32) needs {Win,std.sys.Fs} {
+ a.catalog.note=0
+ if id==402 {
+    let path="${a.root}mods"
+    for sub in ["themes","icons","languages","sounds","dictionaries"] {
+        std.sys.Fs.make_dir_all("$path/$sub") catch {_=>{a.catalog.note=154;return}}
+    }
+    if !a.testing && Win.ShellExecuteW(a.h,0,wide(path.replace("/","\\")),0,0,1)<=32 {a.catalog.note=154}
+    return
+ }
+ if id==404 || id==405 {scroll_mods(mut a.catalog,if id==404 {-4}else{4});return}
+ if a.safe {return}
+ if id==403 {
+    scan_catalog(mut a)
+    apply_mods(mut a)
+    a.catalog.note=156
+    return
+ }
+ if id==400 {a.prefs.enabled= !a.prefs.enabled}
+ else if !mods_enabled(a) {return}
+ else if id==401 {
+    let items:Vec<str> = []
+    let sel=0i32
+    for key in a.catalog.themes {
+        if key==selected_theme(a) {sel=items.len().to_i32()}
+        items.push(theme_name(a,key).replace("&","&&"))
+    }
+    let n=choose(a.h,items,sel)
+    choose_theme(mut a,n)
+    return
+ }else if id>=410 && id<414 {
+    let idx=(a.catalog.first+id-410).to_u64()
+    if idx>=a.catalog.files.len(){return}
+    let file=a.catalog.files[idx].clone()
+    if a.prefs.disabled.contains(file) {
+        let keepers:Vec<str> = []
+        for entry in a.prefs.disabled {if entry!=file {keepers.push(entry.clone())}}
+        a.prefs.disabled=move keepers
+    }else{a.prefs.disabled.push(move file)}
+ }else{return}
+ apply_mods(mut a)
+ save_preferences(mut a)
+}

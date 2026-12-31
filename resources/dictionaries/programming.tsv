@@ -1,0 +1,52 @@
+term	en	ru	uk
+Python	python	пайтон	пайтон
+TypeScript	type script	тайпскрипт|тайп скрипт	тайпскрипт|тайп скрипт
+JavaScript	java script	джаваскрипт|джава скрипт	джаваскрипт|джава скрипт
+C++	c plus plus|see plus plus	си плюс плюс|си плюс-плюс	сі плюс плюс|сі плюс-плюс
+C#	c sharp|see sharp	си шарп|сишарп	сі шарп|сішарп
+.NET	dot net|dotnet	дотнет|дот нет	дотнет|дот нет
+Node.js	node js|node dot js|nodejs	нод джей эс|ноуд джей эс|нод точка джей эс	нод джей ес|ноуд джей ес|нод крапка джей ес
+Next.js	next js|nextjs	некст джей эс|некст точка джей эс	некст джей ес|некст крапка джей ес
+React.js	react js|reactjs	реакт джей эс|риакт джей эс	реакт джей ес
+Vue.js	vue js|vuejs	вью джей эс	в'ю джей ес|в’ю джей ес
+HTML	h t m l	эйч ти эм эл|аш тэ эм эль	ейч ті ем ел|аш те ем ель
+CSS	c s s	си эс эс|сиэсэс	сі ес ес|сіесес
+JSON	j s o n	джей эс оу эн	джей ес оу ен
+JSON Schema	jsonschema	джейсон схема	джейсон схема
+YAML	y a m l	ямл|ямэл	ямл|ямел
+XML	x m l	икс эм эл|икс эм эль	ікс ем ел
+SQL	s q l	эс кью эл|эс кью эль	ес кью ел
+PostgreSQL	postgres sql|postgre sql	постгрес кью эл|постгре эс кью эл	постгрес кью ел|постгре ес кью ел
+SQLite	sql lite|sql light	эс кью лайт|скьюлайт	ес кью лайт
+MongoDB	mongo db	монго ди би	монго ді бі
+Docker	docker	докер	докер
+Kubernetes	kubernetes	кубернетес|кубернетис	кубернетес|кубернетіс
+GitHub	git hub	гитхаб|гит хаб	гітхаб|гіт хаб|ґітхаб
+GitLab	git lab	гитлаб|гит лаб	гітлаб|гіт лаб
+Git	git	гит	гіт|ґіт
+VS Code	v s code|vscode	ви эс код|виэс код	ві ес код|віес код
+Visual Studio	visualstudio	вижуал студио|визуал студио	віжуал студіо|візуал студіо
+PowerShell	power shell	пауэршелл|пауэр шелл	пауершел|пауер шел
+macOS	mac os|mac o s	мак ос|мак о эс	мак ос|мак о ес
+Linux	linux	линукс	лінукс
+Win32	win 32	вин 32|вин тридцать два	він 32|він тридцять два
+WebGL	web gl	веб джи эл	веб джі ел
+WebGPU	web gpu	веб джи пи ю	веб джі пі ю
+OpenGL	open gl	опен джи эл	опен джі ел
+DirectX	direct x	директ икс	директ ікс
+GLSL	g l s l	джи эл эс эл	джі ел ес ел
+HLSL	h l s l	эйч эл эс эл	ейч ел ес ел
+API	a p i	эй пи ай|эйпиай	ей пі ай|ейпіай
+SDK	s d k	эс ди кей	ес ді кей
+CLI	c l i	си эл ай	сі ел ай
+GUI	g u i	джи ю ай	джі ю ай
+HTTP	h t t p	эйч ти ти пи	ейч ті ті пі
+HTTPS	h t t p s	эйч ти ти пи эс	ейч ті ті пі ес
+WebSocket	web socket	вебсокет|веб сокет	вебсокет|веб сокет
+CMake	c make	си мейк	сі мейк
+LLVM	l l v m	эл эл ви эм	ел ел ві ем
+Rust compiler	rust compiler	раст компилятор	раст компілятор
+NumPy	num py	нампай|нумпай	нампай|нумпай
+FastAPI	fast api	фаст эй пи ай	фаст ей пі ай
+npm	n p m	эн пи эм	ен пі ем
+Rust	rust	раст	раст

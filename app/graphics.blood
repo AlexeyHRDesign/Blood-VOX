@@ -1,0 +1,196 @@
+namespace vox
+fn load_icons(mut a:App) needs {Win,std.sys.Fs} {
+ a.icons.clear()
+ a.logo=packed_bytes(101)
+ let b=packed_bytes(102)
+ if a.mods.dir!="" {
+    let logo=mod_data("${a.mods.dir}/icons/mark.rgba",65536)
+    if !a.prefs.disabled.contains("icons/mark.rgba") && logo.len()==65536 {a.logo=move logo}
+    let masks=mod_data("${a.mods.dir}/icons/icons.bin",b.len())
+    if !a.prefs.disabled.contains("icons/icons.bin") && masks_valid(masks,b) {b=move masks}
+ }
+ let i=0u64
+ while i+3<=b.len() {
+    let code=b[i].to_i32()+256*b[i+1].to_i32()
+    let n=b[i+2].to_u64()
+    i+=3
+    if n==0 || i+n*n>b.len() {break}
+    a.icons.push(Tabler {code,size:n.to_i32(),mask:b[i..i+n*n].to_vec()})
+    i+=n*n
+ }
+}
+fn paint(mut a:App) needs {Win,Com} {
+ a.dirty=false
+ if a.view.gpu==0 || Win.IsWindowVisible(a.h)==0 {Win.ValidateRect(a.h,0);return}
+ let r:[i32;4]=[0,0,0,0]
+ Win.GetClientRect(a.h,mut r)
+ if r[2]<=0 || r[3]<=0 || Win.IsIconic(a.h)!=0 {return}
+ let g=std.mem.replace(mut a.view,Canvas {})
+ if frame(mut g,r[2],r[3],a.scale) {
+    g.x=(r[2].to_f32()/a.scale-770.0)*0.5
+    g.y=(r[3].to_f32()/a.scale-500.0)*0.5
+    g.colors=a.mods.colors
+    box(mut g,rect(0-a.ox-1,0-a.oy-1,772+2*a.ox,502+2*a.oy),0.0,0xff191519,0)
+    scene(mut a,mut g)
+    if present(mut g) && a.testing {
+        Win.SetPropA(a.h,b"gpu\0",g.frames)
+        Win.SetPropA(a.h,b"adapter\0",1+Win.gpu_warp(g.gpu).to_u64())
+        if a.snapshots && g.frames==1 {let _=Win.gpu_save(g.gpu,z("${a.root}../build/live-window.png"))}
+    }
+ }
+ a.view=move g
+ Win.ValidateRect(a.h,0)
+}
+fn mix_byte(l:u32,r:u32,i:u32)->u32 {((l & 255)*(32-i)+(r & 255)*i)/32}
+fn tint(c:i32,i:u32)->u32 {
+ let l=tone(c)
+ let r:u32=match c {0=>0xffff9e99,1=>0xfff8cefc,2=>0xffffe7ac,_=>0xfff8fafc}
+ 0xff000000 | (mix_byte(l>>16,r>>16,i)<<16) | (mix_byte(l>>8,r>>8,i)<<8) | mix_byte(l,r,i)
+}
+fn two(n:u64)->str {if n<10 {"0$n"}else{"$n"}}
+fn meter(a:App,mut g:Canvas,t:f32,amp:f32,sec:u64) needs {Win} {
+ let c=a.cfg.color
+ let w:i32=if a.cfg.timer==1 {326}else{269}
+ let alpha=(90+a.cfg.glass*3/2).to_u32()<<24
+ gradient(mut g,rect(1,1,w-2,58),29.0,alpha | 0x481c2a,alpha | 0x130a13)
+ ring(mut g,rect(1,1,w-2,58),29.0,0xa4ff8f99,1.3)
+ let live=a.phase==1
+ box(mut g,rect(13,13,34,34),17.0,if live {0xffff4157}else{0x25ffffff},0)
+ icon(a,mut g,0xe720,21,21,18,if live {WHITE}else{tone(c)})
+ for j in 0..33 {
+    let i=j.to_f32()
+    let m=0.5+0.5*std.f32.sin(i*0.48+t)
+    let n=0.5+0.5*std.f32.sin(i*1.8-t*1.4)
+    let v=3.0+amp*(0.25+0.75*std.f32.sin(i/32.0*3.14159))*(0.12+0.88*m)*(0.55+0.45*n)*37.0
+    box(mut g,ui.Rect.new(61.0+i*6.0,30.0-v*0.5,3.2,v),1.6,tint(c,j.to_u32()),0)
+ }
+ if a.cfg.timer==1 {
+    txt(mut g,if a.phase==2 {"···"}else{"${two(sec/60)}:${two(sec%60)}"},rect(263,9,53,40),13.0,WHITE,true,1)
+ }
+}
+fn overlay(mut a:App) needs {Win,Com} {
+ if !(if a.phase!=0 {a.cfg.overlay==1}else{a.preview && Win.IsWindowVisible(a.h)!=0 && Win.IsIconic(a.h)==0}) {Win.ShowWindow(a.hud,0);return}
+ let movable=a.phase==0 && a.preview && a.page==3
+ if movable!=a.drag.movable {
+    a.drag.movable=movable
+    Win.SetPropA(a.hud,b"move_preview\0",yes(movable).to_u64())
+    let _=Win.SetWindowLongPtrW(a.hud,-20,if movable {0x08200088}else{0x082000a8})
+ }
+ let target=if a.phase!=0 && a.top!=0 {a.top}else{a.h}
+ let mi=Vec.filled<i32>(10,0)
+ mi[0]=40
+ let cx=std.num.clamp<i32>(a.prefs.center_x,-1000000,1000000)
+ let cy=std.num.clamp<i32>(a.prefs.center_y,-1000000,1000000)
+ let monitor=if a.prefs.positioned {Win.MonitorFromRect([cx,cy,cx+1,cy+1],2)}else{Win.MonitorFromWindow(target,2)}
+ if Win.GetMonitorInfoW(monitor,mut mi)==0 {return}
+ let dpi=Win.GetDpiForWindow(target)
+ if a.prefs.positioned {
+    let dx=96u32;let dy=96u32
+    if Win.GetDpiForMonitor(monitor,0,mut dx,mut dy)==0 {dpi=dx.to_i32()}
+ }
+ let k=dpi.to_f32()/96.0*(match a.cfg.size {0=>0.82,2=>1.24,_=>1.0})
+ let w=std.f32.ceil((if a.cfg.timer==1 {326.0}else{269.0})*k).to_i32()
+ let h=std.f32.ceil(60.0*k).to_i32()
+ let time=Win.GetTickCount64()
+ if a.meter_view.gpu==0 {
+    if time<a.hud_retry {return}
+    if !surface(mut a.meter_view,a.hud,w,h,true,a.view.gpu==0) {
+        shutdown(mut a.meter_view)
+        a.hud_retry=time+2000
+        return
+    }
+ }
+ a.hud_last=time
+ let g=std.mem.replace(mut a.meter_view,Canvas {})
+ if frame(mut g,w,h,k) {
+    let now=Win.GetTickCount64()
+    meter(a,mut g,(now%500000).to_f32()/280.0,if a.phase==1 {a.level}else if a.phase==2 {0.18}else{0.95},if a.phase==0 {0}else{(now-a.since)/1000})
+    if present(mut g) {
+        let x=if a.prefs.positioned {std.num.clamp<i32>(cx-w/2,mi[5],std.num.max<i32>(mi[5],mi[7]-w))}else{(mi[5]+mi[7]-w)/2}
+        let y=if a.prefs.positioned {std.num.clamp<i32>(cy-h/2,mi[6],std.num.max<i32>(mi[6],mi[8]-h))}else{mi[8]-h-(30.0*k).to_i32()}
+        Win.SetWindowPos(a.hud,std.u64.MAX,x,y,w,h,80)
+        if a.testing {
+            Win.SetPropA(a.h,b"hud_surface\0",1)
+            Win.SetPropA(a.h,b"hud_adapter\0",1+Win.gpu_warp(g.gpu).to_u64())
+            a.hud_frames+=1
+            Win.SetPropA(a.h,b"gpu_hud\0",a.hud_frames)
+            if a.snapshots && a.hud_frames==1 {let _=Win.gpu_save(g.gpu,z("${a.root}../build/live-hud.png"))}
+        }
+    }
+ }
+ a.meter_view=move g
+}
+fn demo(mut a:App,page:str,out:str) needs {Win,Com,std.sys.Fs} {
+ a.demo=true
+ if page.starts_with("dictionary-groups") {a.lex.mode=1}
+ a.scale=1.5
+ a.engine=10
+ a.page=if page.starts_with("dictionary") {77}else if page.starts_with("general") || page=="controls" {2}else if page=="overlay" {3}else{1}
+ a.cfg.ui=if page.ends_with("ru"){0}else if page.ends_with("uk"){2}else{1}
+ a.cfg.speech=a.cfg.ui
+ if page.starts_with("applications") {
+    a.page=163
+    if page.starts_with("applications-list") {
+        a.prefs.rules=[AppRule {name:"Editor.exe",mode:1},AppRule {name:"Game.exe",mode:2}].to_vec()
+    }
+ }
+ if page.starts_with("overlay-") {a.page=3;a.preview=true}
+ if page.starts_with("mods") {a.page=138;scan_catalog(mut a)}
+ if page=="general-hover" {a.hover=66;a.cfg.shortcut=119}
+ if page.starts_with("general-press") {a.cfg.toggle_shortcut=true;a.cfg.shortcut=119;a.startup=true}
+ if a.page==1 {a.phase=1;a.status=15}
+ load_dict(mut a)
+ let g=Canvas {}
+ defer shutdown(mut g)
+ if !surface(mut g,0,1800,1260,false,false) {return}
+ wallpaper(mut g)
+ g.scale=1.5
+ g.layer=256
+ for i in 1..41 {let j=41-i.to_i32();box(mut g,rect(215-j,115-j,770+2*j,500+2*j),(19+j).to_f32(),0x05060006,0)}
+ g.x=215.0
+ g.y=100.0
+ let area=rect(0,0,770,500)
+ g.fb.clips.push(ui.engine.clip_rect_uniform(place(g,area),19.0*g.scale))
+ g.clip=0
+ g.colors=a.mods.colors
+ box(mut g,area,19.0,0xff191519,0)
+ scene(mut a,mut g)
+ g.clip=ui.engine.NO_CLIP
+ g.x=437.0
+ g.y=694.0
+ meter(a,mut g,1.35,1.0,if a.page==1 {4}else{0})
+ if present(mut g) && Win.gpu_save(g.gpu,z(out))!=0 {
+    let cue=yes(a.mods.done!="")
+    let _=std.sys.write_text("${out}.txt","Blood UI Direct3D 12 warp=${Win.gpu_warp(g.gpu)} removed=${Win.gpu_removed(g.gpu)} errors=${Win.gpu_errors(g.gpu)} terms=${a.lex.all.len()} cue=$cue") ?? ()
+ }
+}
+fn channel(v:f64)->u32 {std.num.clamp<f64>(v,0.0,255.0).to_u32()}
+fn wallpaper(mut g:Canvas) needs {Win} {
+ let pixels=Vec.filled<u32>(1800*1260,0)
+ defer keep(pixels)
+ let stops:[f64;6]=[-0.23,-0.02,0.18,0.42,0.62,0.84]
+ for i in 0..1800 {
+    let x=i.to_f64()/1800.0
+    let slope=0.5-x+0.1*std.f64.sin(x*6.2)
+    for j in 0..1260 {
+        let y=j.to_f64()/1260.0
+        let grain=(((i*312313+j*28701+i*j*719)%17).to_f64()-8.0)*0.37
+        let light=0.02f64
+        let hot=0.0f64
+        for index in 0..6 {
+            let k=(5-index).to_f64()
+            let edge=stops[5-index]+slope*0.60+0.17*std.f64.sin(x*4.9+k*0.76+0.95)+0.06*std.f64.sin(x*9.7+k*1.2)
+            let t=y-edge
+            if t<0.0 {continue}
+            let f=0.66+0.31*std.f64.cos(k*1.71+x*6.2)
+            light=f*(0.86*std.f64.exp(-10.0*t)+0.37*std.f64.exp(-50.0*t)+0.10*std.f64.exp(-2.0*t))
+            hot=std.f64.exp(-160.0*t)*(0.11+0.64*f)
+            light+=0.064*(0.5+0.5*std.f64.cos(990.0*t+55.0*std.f64.sin(x*5.0+k)))*std.f64.exp(-12.0*t)
+            break
+        }
+        pixels[j*1800+i]=0xff000000 | channel(12.0+204.0*light+75.0*hot+grain) | (channel(5.0+19.0*light+68.0*hot+grain)<<8) | (channel(13.0+40.0*light+55.0*hot+grain)<<16)
+    }
+ }
+ let id=Win.gpu_image(g.gpu,0,pixels,pixels.len()*4,1800,1260)
+ image_box(mut g,id,rect(0,0,1800,1260))
+}

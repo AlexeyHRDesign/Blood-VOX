@@ -1,0 +1,100 @@
+namespace callbacks
+extern service Win {
+    fn FindWindowA(@ptr name:[u8],title:u64)->u64 = "FindWindowA"
+    fn SetPropA(h:u64,@ptr name:[u8],v:u64) = "SetPropA"
+    fn DefWindowProcW(p0: u64, p1: u32, p2: u64, p3: u64) -> u64 = "DefWindowProcW"
+    fn PostMessageW(p0: u64, p1: u32, p2: u64, p3: u64) = "PostMessageW"
+    fn GetPropA(p0: u64, @ptr p1: [u8]) -> u64 = "GetPropA"
+    fn GetWindowLongPtrW(p0: u64, p1: i32) -> u64 = "GetWindowLongPtrW"
+    fn GetCursorPos(@ptr mut p0: [i32]) = "GetCursorPos"
+    fn ScreenToClient(p0: u64, @ptr mut p1: [i32]) = "ScreenToClient"
+    fn SetTextColor(p0: u64, p1: u32) = "SetTextColor"
+    fn SetBkColor(p0: u64, p1: u32) = "SetBkColor"
+    fn SetCursor(p0: u64) = "SetCursor"
+    fn LoadCursorW(p0: u64, p1: u64) -> u64 = "LoadCursorW"
+    fn GetClientRect(p0: u64, @ptr mut p1: [i32]) = "GetClientRect"
+    fn GetFocus() -> u64 = "GetFocus"
+    fn SetFocus(p0: u64) = "SetFocus"
+    fn SetCapture(p0: u64) = "SetCapture"
+    fn ReleaseCapture() = "ReleaseCapture"
+    fn GetForegroundWindow() -> u64 = "GetForegroundWindow"
+    fn CallNextHookEx(p0: u64, p1: i32, p2: u64, p3: u64) -> u64 = "CallNextHookEx"
+}
+
+@c_fn("vox_proc")
+pub fn proc(h:u64, msg:u32, wp:u64, lp:u64) -> u64 needs {Win} {
+    if msg == 0x8005 {
+        if Win.GetPropA(h,b"test\0")==0 { return 0 }
+        return match wp {
+            0 => Win.GetPropA(h,b"engine\0")
+            1 => Win.GetPropA(h,b"phase\0")
+            2 => Win.GetPropA(h,b"ui\0")
+            3 => Win.GetPropA(h,b"speech\0")
+            5 => Win.GetPropA(h,b"status\0")
+            6 => Win.GetPropA(h,b"bound\0")
+            4 => Win.GetPropA(h,b"eligible\0")
+            8 => Win.GetPropA(h,b"found\0")
+            9 => Win.GetPropA(h,b"active\0")
+            10 => Win.GetPropA(h,b"offset\0")
+            11 => Win.GetPropA(h,b"groups\0")
+            _ => 0
+        }
+    }
+    if msg == 0x14 { return 1 }
+    if msg == 0x133 || msg == 0x138 {
+        Win.SetTextColor(wp,0xecf3ff)
+        Win.SetBkColor(wp,0x110e11)
+        return Win.GetPropA(h,b"brush\0")
+    }
+    if msg == 0x84 {
+        let p: [i32;2] = [(lp & 65535).to_i32(), ((lp >> 16) & 65535).to_i32()]
+        for i in 0..2 { if p[i]>=32768 {p[i] = p[i]-65536} }
+        Win.ScreenToClient(h,mut p)
+        let r: [i32;4] = [0,0,0,0]
+        Win.GetClientRect(h,mut r)
+        let k = std.num.min<f32>(r[2].to_f32()/770.0,r[3].to_f32()/500.0)
+        if k>0.0 {
+            let x = p[0].to_f32()/k
+            let y = p[1].to_f32()/k
+            let dx = x - (r[2].to_f32()/k - 770.0)*0.5
+            let dy = y - (r[3].to_f32()/k - 500.0)*0.5
+            if dy<70.0 && !(x>=20.0 && x<92.0 && y>=16.0 && y<40.0) && !(dx>=598.0 && dx<748.0 && dy>=16.0 && dy<58.0) { return 2 }
+        }
+        return 1
+    }
+    if msg == 0x201 { Win.SetCapture(h) }
+    if msg == 0x202 { Win.ReleaseCapture() }
+    if msg == 0x215 || msg == 0x20a || msg == 0x10 || msg == 0x05 || msg == 0x111 || msg == 0xa3 || msg == 0x8003 || msg == 0x8002 || msg == 0x8001 || msg == 0x2e0 {
+        Win.PostMessageW(h,0x9000+msg,wp,lp)
+        return 0
+    }
+    Win.DefWindowProcW(h,msg,wp,lp)
+}
+@c_fn("vox_hud")
+pub fn hud_proc(h:u64,msg:u32,wp:u64,lp:u64)->u64 needs {Win} {
+    let preview=Win.GetPropA(h,b"move_preview\0")!=0
+    if msg==0x84 {return if preview {1u64}else{std.u64.MAX}}
+    if msg==0x21 {return 3}
+    if msg==0x20 && preview {Win.SetCursor(Win.LoadCursorW(0,32646));return 1}
+    Win.DefWindowProcW(h,msg,wp,lp)
+}
+@c_fn("vox_middle")
+pub fn middle(code:i32,wp:u64,lp:u64)->u64 needs {Win} {
+    if code==0 && (wp==519 || wp==520) {
+        let h=Win.FindWindowA(b"VoxBlood.D3D12.Settings.1\0",0)
+        if h!=0 {
+            if wp==520 && Win.GetPropA(h,b"holding\0")!=0 {
+                Win.SetPropA(h,b"holding\0",0)
+                Win.PostMessageW(h,0x8052,0,0)
+                return 1
+            }
+            let top=Win.GetPropA(h,b"eligible\0")
+            if wp==519 && top!=0 && top==Win.GetForegroundWindow() {
+                Win.SetPropA(h,b"holding\0",1)
+                Win.PostMessageW(h,0x8051,top,0)
+                return 1
+            }
+        }
+    }
+    Win.CallNextHookEx(0,code,wp,lp)
+}

@@ -1,0 +1,31 @@
+namespace vox
+// Linked only in the temporary integration build. Windows does not expose
+// a foreground HWND on an inactive desktop. Keep real thread focus and HWNDs.
+fn fixture_top()->u64 needs {Win} {
+ let h=Win.FindWindowA(b"VoxBlood.Dictation.Test.1\0",0)
+ if h!=0 && Win.GetPropA(h,b"sci_isolated\0")!=0 {return Win.GetPropA(h,b"test_target\0")}
+ Win.GetForegroundWindow()
+}
+fn fixture_drain(mut a:App,c:Client) needs {Win,std.sys.Fs} {
+ let action=Win.GetPropA(a.h,b"sci_feed\0")
+ if !a.fixture || action==0 {return}
+ if action==1 {
+    if a.test_wave.is_empty() {a.test_wave=read("${a.root}../build/ru.wav")}
+    let i=44+a.sound.next
+    if i>=a.test_wave.len() {Win.SetPropA(a.h,b"sci_sent\0",1);return}
+    if Win.GetTickCount64()-a.since<a.sound.next/32 {return}
+    let j=std.num.min<u64>(i+1600,a.test_wave.len())
+    let _=enqueue(c,Request {kind:AUDIO,generation:a.generation,samples:a.test_wave[i..j].to_vec()})
+    a.sound.next+=j-i
+ }else{
+    a.sound.partial=match action {
+       2=>"Привет 😀 мост"
+       3=>"Привет 😀 море"
+       4=>"Привет"
+       5=>"Привет мир"
+       6=>"Привет море"
+       7=>"Привет всем"
+       _=>""
+    }
+ }
+}

@@ -1,0 +1,46 @@
+namespace vox
+fn keep<T>(_v:T) {}
+fn z(s:str)->Vec<u8> {let v=std.bytes.of_str(s);v.push(0);move v}
+fn wide(s:str)->Vec<u16> needs {Win} {
+    let v=Vec.filled<u16>(s.len()+1,0)
+    if s.len()>0 {
+        let n=Win.MultiByteToWideChar(65001,0,s,s.len().to_i32(),mut v,(s.len()+1).to_i32())
+        if n.to_u64()<s.len() {return v[..n.to_u64()+1].to_vec()}
+    }
+    move v
+}
+fn text(v:[u16])->str needs {Win} {
+    let n=0u64
+    while n<v.len() && v[n]!=0 {n+=1}
+    if n==0 {return ""}
+    let b=Vec.filled<u8>(n*4,0)
+    let size=Win.WideCharToMultiByte(65001,0,v,n.to_i32(),mut b,(n*4).to_i32(),0,0)
+    std.text.from_utf8_lossy(b[0..size.to_u64()])
+}
+fn from_c(p:u64)->str needs {Win} {
+    if p==0 {return ""}
+    let n=Win.strlen(p)
+    let b=Vec.filled<u8>(n,0)
+    if n>0 {Win.copyOut(mut b,p,n)}
+    std.text.from_utf8_lossy(b)
+}
+fn read_field(h:u64)->str needs {Win} {
+    let n=Win.GetWindowTextLengthW(h)+1
+    let v=Vec.filled<u16>(n.to_u64(),0)
+    let _=Win.GetWindowTextW(h,mut v,n)
+    text(v)
+}
+fn folder()->str needs {Win} {
+    let v=Vec.filled<u16>(32768,0)
+    let _=Win.GetModuleFileNameW(0,mut v,32768)
+    let path=text(v).replace("\\","/")
+    let i=path.len()
+    while i>0 && path.byte(i-1)!=47 {i-=1}
+    path[..i].clone()
+}
+fn roundi(x:f32)->i32 { std.f32.floor(x+0.5).to_i32() }
+fn pair(low:u32,high:u32)->u64 {low.to_u64() | (high.to_u64()<<32)}
+fn min_i(a:i32,b:i32)->i32 {if a<b {a} else {b}}
+fn yes(b:bool)->i32 {if b {1} else {0}}
+fn read(path:str)->Vec<u8> needs {std.sys.Fs} {std.sys.Fs.read(path) ?? []}
+fn log(s:str) needs {std.sys.Stdio} {std.sys.Stdio.eprintln(s)}

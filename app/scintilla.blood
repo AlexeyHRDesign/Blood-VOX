@@ -1,0 +1,78 @@
+namespace vox
+
+// Positions and SCI_GETCHARAT refer to UTF-8 bytes. WM_CHAR delivers UTF-16
+// units to the editor HWND. No pointers or clipboard data cross processes.
+fn sci_query(field:u64,id:u32,w:u64,l:u64)->u64 needs {Win} {
+ let result=0u64
+ if Win.SendMessageTimeoutW(field,id,w,l,3,75,mut result)==0 {return std.u64.MAX}
+ result
+}
+fn sci_live_mode(field:u64)->bool needs {Win} {
+ // GETCODEPAGE, GETOVERTYPE, GETSELECTIONMODE and virtual space.
+ sci_query(field,2137,0,0)==65001 && sci_query(field,2187,0,0)==0 &&
+ sci_query(field,2423,0,0)==0 && sci_query(field,2581,0,0)==0 && sci_query(field,2583,0,0)==0
+}
+fn sci_matches(field:u64,base:u64,s:str,first:u64)->bool needs {Win} {
+ for i in first..s.len() {
+    let byte=sci_query(field,2007,base+i,0)
+    if byte==std.u64.MAX || (byte & 255)!=s.byte(i).to_u64() {return false}
+ }
+ true
+}
+fn sci_patch(mut a:App,next:str)->bool needs {Win,Com} {
+ let field=a.target
+ let pos=a.sci[3]
+ let old=a.draft.clone()
+ if pos<old.len() || a.sci[5]<old.len() || pos!=a.sci[4] {return false}
+ let base=pos-old.len()
+ let cut=common_prefix(old,next)
+ // Check every byte that may be removed and a small amount of context.
+ let first=if cut>16 {cut-16}else{0u64}
+ if !sci_matches(field,base,old,first) || !valid(a) {return false}
+ if old==next {return true}
+ if cut<old.len() {
+    // SCI_SETSEL. Verify the exact selection before a replacement or clear.
+    if sci_query(field,2160,base+cut,pos)==std.u64.MAX {return false}
+    let selected=a.sci.clone()
+    selected[4]=base+cut
+    if sci_state(field)!=selected || focused_field(a.top)!=field {return false}
+ }
+ if cut==next.len() {
+    if sci_query(field,2180,0,0)==std.u64.MAX {return false}
+ }else{
+    let units=wide(next[cut..next.len()].clone())
+    let expected=base+cut
+    for i in 0..units.len()-1 {
+        let unit=units[i]
+        if focused_field(a.top)!=field || sci_query(field,0x102,unit.to_u64(),1)==std.u64.MAX {return false}
+        if unit>=0xd800 && unit<=0xdbff {continue}
+        expected+=if unit<128 {1u64}else if unit<2048 {2u64}else if unit>=0xdc00 && unit<=0xdfff {4u64}else{3u64}
+        if sci_query(field,2008,0,0)!=expected {return false}
+    }
+ }
+ let state=a.sci.clone()
+ state[3]=base+next.len()
+ state[4]=state[3]
+ state[5]=state[5]-old.len()+next.len()
+ if sci_state(field)!=state || !sci_matches(field,base,next,cut) || focused_field(a.top)!=field {return false}
+ a.sci=move state
+ a.draft=next.clone()
+ true
+}
+fn sci_deliver(mut a:App,value:str,cancel:bool)->bool needs {Win,Com} {
+ if cancel && a.draft=="" {return true}
+ if a.blocked {return false}
+ if a.cfg.live!=0 && a.sci[3]==a.sci[4] && sci_live_mode(a.target) {
+    let next=if cancel {""}else{value.replace("\r"," ").replace("\n"," ").replace("\t"," ")}
+    for ch in next.chars() {if ch<32 || ch==127 {return false}}
+    if !sci_patch(mut a,next) {a.blocked=true;return false}
+    return true
+ }
+ // Never append a complete result on top of an unverified live draft.
+ if a.phase==1 || a.draft!="" || cancel {return false}
+ let keys:Vec<u64> = []
+ type_units(mut keys,value)
+ let until=Win.GetTickCount64()+540
+ while modifiers_down() && Win.GetTickCount64()<until {Win.Sleep(10)}
+ send_keys(mut a,keys)
+}

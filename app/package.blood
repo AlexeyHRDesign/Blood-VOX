@@ -1,0 +1,16 @@
+Package {
+ name: "vox"
+ version: "0.3.0"
+ toolchain: "0.0.28"
+ entry: "vox.main"
+ deps: [Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }]
+ ffi: Ffi {
+  symbols: ["*", "@indirect"]
+  windows: Link {
+   c_sources: ["exports.c"]
+   lib_dirs: ["lib"]
+   ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"]
+   libs: ["tinyasr", "shcore", "user32", "gdi32", "winmm", "shell32", "comdlg32", "advapi32", "ole32", "oleaut32", "uuid", "runtimeobject", "windowsapp", "ws2_32", "bcrypt", "userenv", "ntdll", "synchronization", "propsys", "dbghelp", "mfplat", "mfreadwrite"]
+  }
+ }
+}

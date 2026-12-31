@@ -1,0 +1,161 @@
+namespace vox
+fn automation()->u64 needs {Win} {
+ let p=0u64
+ if Win.CoCreateInstance([51,211,42,226,95,178,12,70,131,208,5,129,16,115,149,201],0,1,[125,229,203,48,208,217,42,69,171,19,122,197,172,72,37,238],mut p)<0 {return 0}
+ p
+}
+fn runtime_id(item:u64)->Vec<i32> needs {Win,Com} {
+ let ids=object(item,4)
+ if ids==0 {return []}
+ defer Win.SafeArrayDestroy(ids)
+ let lo=0i32
+ let hi=0i32
+ if Win.SafeArrayGetLBound(ids,1,mut lo)<0 || Win.SafeArrayGetUBound(ids,1,mut hi)<0 || lo<0 || hi<lo || hi-lo>=128 {return []}
+ let result:Vec<i32> = []
+ let at=lo
+ while at<=hi {
+    let n=0i32
+    if Win.SafeArrayGetElement(ids,mut at,mut n)<0 {return []}
+    result.push(n)
+    at+=1
+ }
+ move result
+}
+fn pattern(item:u64,text_pattern:bool)->u64 needs {Win,Com} {
+ let value=0u64
+ let iid:[u8;16]=if text_pattern {[137,162,235,50,131,53,201,66,156,89,59,109,154,30,155,106]}else{[177,216,76,169,68,8,214,76,157,45,100,5,55,171,57,233]}
+ if Com.pattern(method(item,14),item,if text_pattern {10014}else{10002},iid,mut value)<0 {return 0}
+ value
+}
+// TextPattern2 can identify the active insertion point in a custom editor
+// that provides neither a value pattern nor a read-only attribute.
+fn active_caret(item:u64)->bool needs {Win,Com} {
+ let tp=0u64
+ let iid:[u8;16]=[26,146,106,80,201,252,159,64,178,59,55,235,116,16,104,114]
+ if Com.pattern(method(item,14),item,10024,iid,mut tp)<0 || tp==0 {return false}
+ defer release(tp)
+ let active=0i32
+ let range=0u64
+ let ok=Com.caret_range(method(tp,10),tp,mut active,mut range)>=0 && active!=0 && range!=0
+ release(range)
+ ok
+}
+fn writable(item:u64,forced:bool)->bool needs {Win,Com} {
+ if item==0 || number(item,35)!=0 || number(item,28)!=1 || number(item,26)!=1 {return false}
+ let role=number(item,21)
+ let text_role=role==50004 || role==50030 || role==50003 || role==50025 || role==50026 || role==50020
+ let value=pattern(item,false)
+ if value!=0 {
+    defer release(value)
+    if number(value,5)!=0 {return false}
+    if text_role {return true}
+ }
+ let tp=pattern(item,true)
+ defer release(tp)
+ let relaxed=forced && (role==50004 || ((role==50025 || role==50030) && tp!=0))
+ let doc=object(tp,7)
+ if doc==0 {return relaxed || (text_role && active_caret(item))}
+ defer release(doc)
+ let v:[u64;3]=[0,0,0]
+ let known=Com.variant(method(doc,9),doc,40015,mut v)>=0 && (v[0] & 65535)==11
+ let ok=if known {(v[1] & 65535)==0}else{relaxed || (text_role && active_caret(item))}
+ Win.VariantClear(mut v)
+ ok
+}
+fn accessible_id(a:App)->Vec<i32> needs {Win,Com} {
+ if a.automation==0 || a.top==a.h || Win.GetForegroundWindow()!=a.top {return []}
+ let item=object(a.automation,8)
+ defer release(item)
+ if !writable(item,a.forced) {return []}
+ runtime_id(item)
+}
+fn range_text(r:u64,n:i32)->str needs {Win,Com} {
+ let bstr=get(r,12,n)
+ if bstr==0 {return ""}
+ defer Win.SysFreeString(bstr)
+ let count=Win.SysStringLen(bstr).to_u64()
+ if count>1048576 {return ""}
+ let val=Vec.filled<u16>(count+1,0)
+ Win.copyFromWide(mut val,bstr,count*2)
+ text(val)
+}
+// Some accessibility providers expose the Edit value but no selection.
+// Only update an initially empty field while its entire value is our draft.
+fn same_value(value:u64,expected:str)->bool needs {Win,Com} {
+ let b=0u64
+ if Com.output(method(value,4),value,mut b)<0 {return false}
+ defer Win.SysFreeString(b)
+ let units=wide(expected)
+ let n=units.len()-1
+ if Win.SysStringLen(b).to_u64()!=n {return false}
+ if n==0 {return true}
+ let actual=Vec.filled<u16>(n+1,0)
+ Win.copyFromWide(mut actual,b,n*2)
+ actual==units
+}
+fn update_value(mut a:App,item:u64,next:str)->bool needs {Win,Com} {
+ if number(item,21)!=50004 {return false}
+ let value=pattern(item,false)
+ if value==0 {return false}
+ defer release(value)
+ if number(value,5)!=0 || !same_value(value,a.draft) {return false}
+ if next==a.draft {return true}
+ let units=wide(next)
+ let b=Win.SysAllocStringLen(units,(units.len()-1).to_u32())
+ if b==0 {return false}
+ defer Win.SysFreeString(b)
+ if !valid(a) || !same_value(value,a.draft) {return false}
+ let ok=Com.set_value(method(value,3),value,b)>=0
+ // A successful SetValue may arrive before the accessibility tree refreshes.
+ // Keep the expected value. A later revision must see it before writing again.
+ let confirmed=same_value(value,next)
+ if !ok && !confirmed {
+    if !same_value(value,a.draft) {a.blocked=true}
+    return false
+ }
+ a.draft=next.clone()
+ a.value_draft=true
+ confirmed || a.phase==1
+}
+fn accessible_send(mut a:App,s:str,cancel:bool)->bool needs {Win,Com} {
+ if a.blocked || a.runtime.is_empty() || Win.GetForegroundWindow()!=a.top {return false}
+ if cancel && a.draft=="" && !a.value_draft {return true}
+ if modifiers_down() {return false}
+ let item=object(a.automation,8)
+ defer release(item)
+ if !writable(item,a.forced) || runtime_id(item)!=a.runtime {return false}
+ let tp=pattern(item,true)
+ defer release(tp)
+ let caret=selection(tp)
+ defer release(caret)
+ let old=a.draft.clone()
+ let next=if cancel {""}else{s.clone()}
+ if a.value_draft || (a.phase==1 && caret==0 && old=="" && !cancel) {
+    return update_value(mut a,item,next)
+ }
+ let cut=common_prefix(old,next)
+ if old!="" {
+    // A late accessibility update can be retried before we change anything.
+    if !preceding(caret,old) {return false}
+    if next==old {return true}
+    if cut<old.len() && !select_suffix(mut a,tp,caret,old,cut) {
+        a.blocked=true;return false
+    }
+ }else if a.phase==1 && !cancel && !collapsed(caret) {
+    // A field without a verifiable insertion point only supports final input.
+    return false
+ }
+ let keys:Vec<u64> = []
+ if cut==next.len() {
+    if cut==old.len() {return true}
+    stroke(mut keys,46,1)
+ }else{
+    type_units(mut keys,next[cut..next.len()].clone())
+ }
+ if !send_keys(mut a,keys) {
+    if cut<old.len() {a.blocked=true}
+    return false
+ }
+ a.draft=next.clone()
+ true
+}

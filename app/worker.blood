@@ -1,0 +1,130 @@
+namespace vox
+// Single owner for TinyASR and the Media Foundation reader. The UI only owns waveIn
+// and its HWNDs. A new generation invalidates queued audio and late results.
+struct Request {
+ generation:u64, kind:i32, samples:Vec<u8> = [], language:str="ru", file:str="",
+ user:UserDict=UserDict {}, defaults:Vec<Entry> = []
+}
+struct Reply {
+ generation:u64=0, status:i32=0, value:str="", thread:u32=0, languages:Vec<str> = [], rejected:bool=false, switching:bool=false
+}
+struct Client {
+ requests:std.sync.Channel<Request>, replies:std.sync.Channel<Reply>, current:Atomic<u64>
+}
+struct Decoder {
+ root:str, language:str="ru", sound:Sound=Sound {}, lex:Lex=Lex {}
+}
+const START:i32=1
+const AUDIO:i32=2
+const FINISH:i32=3
+const CANCEL:i32=4
+const SWITCH_MODEL:i32=5
+
+fn notify(c:Client,h:u64,move reply:Reply) needs {Win} {
+ let _=c.replies.try_send(move reply)
+ Win.PostMessageW(h,0x8060,0,0)
+}
+fn active(c:Client,generation:u64)->bool {
+ generation!=0 && c.current.load(.Acquire)==generation
+}
+fn discard_session(mut d:Decoder) needs {Win,Com} {
+ close_media(mut d.sound)
+ let _=finish_session(mut d,true)
+ d.lex=Lex {}
+}
+fn recognize(c:Client,h:u64,root:str,selected:str) needs {Win,Com} {
+ let com=Win.CoInitializeEx(0,0)
+ defer {if com>=0 {Win.CoUninitialize()}}
+ let d=Decoder {root:root.clone()}
+ change_model(mut d,c,h,selected,false)
+ defer {if d.sound.model!=0 {Win.tinyasr_free(d.sound.model)}}
+ defer discard_session(mut d)
+ let generation=0u64
+ loop {
+    let job=c.requests.recv() catch {_=>{break}}
+    let id=job.generation
+    if job.kind==SWITCH_MODEL {
+        discard_session(mut d)
+        generation=0
+        change_model(mut d,c,h,job.file,true)
+        continue
+    }
+    if job.kind==CANCEL {
+        if generation==id {discard_session(mut d);generation=0}
+        continue
+    }
+    if !active(c,id) {
+        if generation==id {discard_session(mut d);generation=0}
+        continue
+    }
+    if job.kind==START {
+        discard_session(mut d)
+        generation=id
+        d.language=job.language.clone()
+        d.lex.user=move job.user
+        d.lex.defaults=move job.defaults
+        refresh(mut d.lex)
+        if !begin_session(mut d) {
+            notify(c,h,Reply {generation:id,status:50})
+            generation=0
+        }
+        continue
+    }
+    if id!=generation || d.sound.session==0 {continue}
+    if job.kind==AUDIO {
+        let before=d.sound.recent.clone()
+        pcm(mut d,job.samples)
+        if !d.sound.failed {
+            if before!=d.sound.recent && active(c,id) {
+                notify(c,h,Reply {generation:id,value:d.sound.recent.trim()})
+            }
+            continue
+        }
+    }
+    if job.kind==FINISH && job.file!="" {
+        decode_file(mut d,job.file)
+        while active(c,id) && next_chunk(mut d) {}
+        close_media(mut d.sound)
+    }
+    let result=finish_session(mut d,!active(c,id) || d.sound.failed)
+    if active(c,id) {
+        let status=if d.sound.failed {76}else if result=="" {17}else{20}
+        notify(c,h,Reply {generation:id,status,value:move result})
+    }
+    d.lex=Lex {}
+    generation=0
+ }
+}
+fn enqueue(c:Client,move job:Request)->bool {
+ match c.requests.try_send(move job) {
+    .Ok(_)=>true
+    .Err(_)=>false
+ }
+}
+fn invalidate(mut a:App,c:Client) {
+ c.current.store(0,.Release)
+ let _=enqueue(c,Request {kind:CANCEL,generation:a.generation})
+}
+fn poll_replies(mut a:App,c:Client) needs {Win,Com,std.sys.Fs} {
+ loop {
+    let reply=match c.replies.try_recv() {
+        .Ok(value)=>value.clone()
+        .Err(_)=>break
+    }
+    if reply.generation==0 {
+        model_ready(mut a,reply)
+        if a.testing {Win.SetPropA(a.h,b"asr_thread\0",reply.thread.to_u64())}
+        tray(mut a,false)
+        a.dirty=true
+        continue
+    }
+    if a.phase==0 || reply.generation!=a.generation || !active(c,reply.generation) {continue}
+    if reply.status==0 {
+        if a.phase==1 {a.sound.partial=move reply.value}
+    }else{
+        mic_stop(mut a,c,true)
+        c.current.store(0,.Release)
+        complete(mut a,reply.value,reply.status)
+    }
+ }
+}

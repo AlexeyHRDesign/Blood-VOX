@@ -1,0 +1,68 @@
+namespace vox
+// HWNDs, native editors, shortcuts and the speech worker live for the whole process.
+// The settings and meter surfaces own independent references to Blood UI devices.
+fn release_meter(mut a:App) needs {Win,Com} {
+ shutdown(mut a.meter_view)
+ if a.testing {
+    Win.SetPropA(a.h,b"hud_surface\0",0)
+    Win.SetPropA(a.h,b"hud_adapter\0",0)
+ }
+}
+fn hide_to_tray(mut a:App) needs {Win,Com} {
+ a.reopen=false
+ a.preview=false
+ Win.ShowWindow(a.h,0)
+ Win.ShowWindow(a.hud,0)
+ release_meter(mut a)
+ shutdown(mut a.view)
+ if a.testing {
+    Win.SetPropA(a.h,b"adapter\0",0)
+    Win.SetPropA(a.h,b"gpu\0",0)
+ }
+}
+fn request_open(mut a:App) needs {Win} {
+ if a.page==2 {refresh_startup(mut a)}
+ if a.view.gpu!=0 {restore(a)}else{a.reopen=true}
+ a.dirty=true
+}
+fn pump(mut a:App,c:Client)->bool needs {Win,Com,std.sys.Fs} {
+ if a.dirty {
+    sync(a)
+    paint(mut a)
+    overlay(mut a)
+ }
+ let m=Msg {}
+ if Win.GetMessageW(mut m,0,0,0)<=0 {return false}
+ handle(mut a,c,m)
+}
+// Acquire the shared device off the UI thread. Keep processing audio, quit and
+// tray messages while it starts. The HWND swapchain always stays on the UI thread.
+fn resume_window(mut a:App,c:Client)->bool needs {Win,Com,std.sys.Fs,std.tasks.Tasks} {
+ let done=Atomic.new<u64>(0)
+ let h=a.h
+ let alive=true
+ let device=0u64
+ scope {
+    let prepare=fork {
+        let token=Win.gpu_prepare()
+        done.store(1,.Release)
+        Win.PostMessageW(h,0x8061,0,0)
+        token
+    }
+    while done.load(.Acquire)==0 {
+        if !pump(mut a,c) {alive=false;break}
+    }
+    device=std.tasks.Task.join_ok(move prepare)
+ }
+ let _=Atomic.into_inner(move done)
+ defer Win.gpu_release_device(device)
+ if !alive || !a.reopen {return alive}
+ a.reopen=false
+ if !start_views(mut a) {
+    if !a.testing {let _=Win.MessageBoxW(a.h,wide("Could not reopen the Direct3D 12 window."),wide("VOX"),16)}
+    return a.testing || a.tray
+ }
+ restore(a)
+ a.dirty=true
+ true
+}

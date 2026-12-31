@@ -1,0 +1,211 @@
+namespace vox
+fn clear_fields(a:App) needs {Win} {
+ Win.SetWindowTextW(a.term,[0])
+ Win.SetWindowTextW(a.variants,[0])
+}
+fn choose(h:u64,items:Vec<str>,sel:i32)->i32 needs {Win} {
+ let menu=Win.CreatePopupMenu()
+ for i in 0..items.len() {Win.AppendMenuW(menu,if sel==i.to_i32() {8}else{0},i+1,wide(items[i]))}
+ let p:[i32;2]=[0,0]
+ Win.GetCursorPos(mut p)
+ Win.SetForegroundWindow(h)
+ let id=Win.TrackPopupMenu(menu,384,p[0],p[1],0,h,0)-1
+ Win.PostMessageW(h,0,0,0)
+ Win.DestroyMenu(menu)
+ id
+}
+fn dialog(h:u64,kind:i32)->str needs {Win} {
+ let buf=Vec.filled<u16>(32768,0)
+ defer keep(buf)
+ let filter=wide(match kind {0=>"Audio\0*.wav;*.mp3;*.m4a;*.aac;*.flac\0\0",4=>"Windows (*.exe)\0*.exe\0\0",3=>"TinyASR (*.tzf)\0*.tzf\0\0",1=>"Dictionary\0*.txt;*.tsv;*.csv;*.json\0\0",_=>"JSON\0*.json\0\0"})
+ defer keep(filter)
+ let ext=wide("json")
+ defer keep(ext)
+ let of=Vec.filled<u64>(19,0)
+ of[0]=152
+ of[1]=h
+ of[3]=Win.addrW(filter,0,0)
+ of[6]=Win.addrW(buf,0,0)
+ of[7]=32768
+ of[12]=if kind==2 {10}else if kind>=3 {0x2001008}else{4104}
+ if kind==2 {of[13]=Win.addrW(ext,0,0)}
+ let ok=if kind==2 {Win.GetSaveFileNameW(mut of)}else{Win.GetOpenFileNameW(mut of)}
+ if ok==0 {return ""}
+ text(buf)
+}
+fn clip_get(h:u64)->str needs {Win} {
+ if Win.OpenClipboard(h)==0 {return ""}
+ defer Win.CloseClipboard()
+ let mem=Win.GetClipboardData(13)
+ let size=Win.GlobalSize(mem)/2
+ if size==0 || size>33554432 {return ""}
+ let p=Win.GlobalLock(mem)
+ if p==0 {return ""}
+ let b=Vec.filled<u16>(size,0)
+ Win.copyFromWide(mut b,p,size*2)
+ Win.GlobalUnlock(mem)
+ text(b)
+}
+fn clip_set(h:u64,s:str)->bool needs {Win} {
+ if s=="" || Win.OpenClipboard(h)==0 {return false}
+ defer Win.CloseClipboard()
+ let v=wide(s)
+ let m=Win.GlobalAlloc(66,v.len()*2)
+ let p=Win.GlobalLock(m)
+ if p!=0 {
+    Win.copyWide(p,v,v.len()*2)
+    Win.GlobalUnlock(m)
+    if Win.EmptyClipboard()!=0 && Win.SetClipboardData(13,m)!=0 {return true}
+ }
+ Win.GlobalFree(m)
+ false
+}
+fn browse(mut a:App,id:str) needs {Win} {
+ a.lex.filter=id.clone()
+ a.lex.mode=0
+ Win.SetWindowTextW(a.search,[0])
+ search(mut a.lex,"")
+}
+fn commit_dict(mut a:App,user:UserDict,mode:i32) needs {Win,std.sys.Fs} {
+ if a.lex.blocked || !atomic(a.lex.path,std.json.encode(user)) {a.lex.message=70;return}
+ a.lex.user=user.clone()
+ a.lex.mode=mode
+ a.lex.message=95
+ refresh(mut a.lex)
+ clear_fields(a)
+ Win.SetWindowTextW(a.search,[0])
+ if mode==1 {let n=a.lex.group_first;scroll(mut a.lex,n)}
+}
+fn edit_dict(mut a:App,id:i32) needs {Win,std.sys.Fs} {
+ a.lex.message=0
+ if id==133 {Win.SetWindowTextW(a.search,[0]);search(mut a.lex,"");return}
+ if id==124 {a.lex.mode=if a.lex.mode==3 {1}else{0};a.lex.editing=-1;clear_fields(a);return}
+ if id==127 {a.lex.mode=1;return}
+ if id==129 {
+    let labels:Vec<str> = []
+    if a.lex.mode==0 {labels.push(label(a,109))}
+    for g in a.lex.user.categories {
+        let name=group_name(a,g.id)
+        if !g.enabled {name.push(" (${label(a,119)})")}
+        labels.push(move name)
+    }
+    let at=choose(a.h,labels,-1)
+    if at>=0 {
+        if a.lex.mode==0 {
+            let key=if at==0 {""}else{a.lex.user.categories[(at-1).to_u64()].id.clone()}
+            browse(mut a,key)
+        }else{a.lex.dest=a.lex.user.categories[at.to_u64()].id.clone()}
+    }
+    return
+ }
+ if id==128 || id==131 {
+    a.lex.mode=if id==128 {2}else{3}
+    a.lex.editing=-1
+    a.lex.dest=if a.lex.filter=="" {"personal"}else{a.lex.filter.clone()}
+    clear_fields(a)
+    return
+ }
+ if id>=140 && id<154 {
+    let pos=a.lex.first*2+(id-140).to_u64()
+    if pos>=a.lex.found.len(){return}
+    let idx=a.lex.found[pos]
+    let e=a.lex.all[idx].clone()
+    a.lex.editing=idx.to_i32()
+    a.lex.mode=2
+    a.lex.dest=e.category.clone()
+    Win.SetWindowTextW(a.term,wide(e.term))
+    Win.SetWindowTextW(a.variants,wide(std.text.join(e.aliases," | ")))
+    if idx>=a.lex.user.entries.len(){a.lex.message=107}
+    return
+ }
+ let user=a.lex.user.clone()
+ if id>=160 && id<=185 {
+    let at=(a.lex.group_first+id%10).to_u64()
+    if at>=user.categories.len() {return}
+    let group=user.categories[at].clone()
+    if id<170 {browse(mut a,group.id)}
+    else if id<180 {user.categories[at].enabled=!group.enabled;commit_dict(mut a,user,1)}
+    else if group.id.starts_with("user-") {
+        a.lex.mode=3;a.lex.editing=at.to_i32()
+        Win.SetWindowTextW(a.term,wide(group.name))
+    }
+    return
+ }
+ if id==122 {
+    let path=dialog(a.h,2)
+    if path!="" {
+        user.entries.clear()
+        for e in a.lex.all {if (a.lex.filter=="" && enabled(a.lex,e.category)) || a.lex.filter==e.category {user.entries.push(e.clone())}}
+        a.lex.message=if atomic(path,std.json.encode(user)) {95}else{70}
+    }
+    return
+ }
+ if id==121 || id==123 {
+    let s=if id==123 {clip_get(a.h)}else{
+        let p=dialog(a.h,1)
+        if p=="" {return}
+        std.sys.Fs.read_text(p) ?? ""
+    }
+    if s=="" {a.lex.message=103;return}
+    merge_terms(mut a,s)
+    return
+ }
+ if id!=120 && id!=130 {return}
+ let name=read_field(a.term).trim()
+ let edit=a.lex.editing
+ let erase=id==130
+ if erase && (edit<0 || Win.MessageBoxW(a.h,wide(label(a,if a.lex.mode==3 {118}else{87})),wide(name),36)!=6) {return}
+ if a.lex.mode==3 {
+    if !erase {
+        if name=="" || wide(name).len()>49 {a.lex.message=117;return}
+        for i in 0..user.categories.len(){
+            if i.to_i32()!=edit && fold(group_name(a,user.categories[i].id))==fold(name) {a.lex.message=117;return}
+        }
+    }
+    if edit<0 {
+        let seq=user.categories.len()
+        loop {
+            let exists=false
+            for group in user.categories {if group.id=="user-$seq"{exists=true}}
+            if !exists {break}
+            seq+=1
+        }
+        let key="user-$seq"
+        user.categories.push(Group {id:key.clone(),name:name.clone()})
+        commit_dict(mut a,user,0)
+        if a.lex.message==95 {browse(mut a,key)}
+    }else{
+        let idx=edit.to_u64()
+        if idx>=user.categories.len() || !user.categories[idx].id.starts_with("user-") {return}
+        if erase {
+            let key=user.categories[idx].id.clone()
+            let next:Vec<Group> = []
+            for group in user.categories {if group.id!=key {next.push(group.clone())}}
+            user.categories=move next
+            for i in 0..user.entries.len() {if user.entries[i].category==key {user.entries[i].category="personal"}}
+            if a.lex.filter==key {a.lex.filter="personal"}
+        }else{user.categories[idx].name=name.clone()}
+        commit_dict(mut a,user,1)
+    }
+ }else if a.lex.mode==2 {
+    if !erase && !valid_term(name) {a.lex.message=100;return}
+    let rows:Vec<Entry> = []
+    for i in 0..user.entries.len(){if i.to_i32()!=edit {rows.push(user.entries[i].clone())}}
+    if edit>=user.entries.len().to_i32() {user.hidden.push(fold(a.lex.all[edit.to_u64()].term))}
+    if !erase {
+        let aliases=names(read_field(a.variants))
+        if aliases.len()>64 {a.lex.message=100;return}
+        for alias in aliases {if !valid_term(alias){a.lex.message=100;return}}
+        let terms=aliases.clone()
+        terms.push(name.clone())
+        for k in terms {
+            if a.lex.keys.lookup(fold(k)) is .Some(old) {
+                if old.to_i32()!=edit && old<user.entries.len(){a.lex.message=89;return}
+            }
+        }
+        rows.push(Entry {term:name.clone(),aliases:move aliases,category:a.lex.dest.clone()})
+    }
+    user.entries=move rows
+    commit_dict(mut a,user,0)
+ }
+}

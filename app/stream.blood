@@ -1,0 +1,109 @@
+namespace vox
+
+// Offsets in strings are bytes. UIA and keyboard input use the UTF-16 suffix.
+fn common_prefix(old:str,next:str)->u64 {
+ let i=0u64
+ while i<old.len() && i<next.len() && old.byte(i)==next.byte(i) {i+=1}
+ old.floor_char_boundary(i)
+}
+fn editor_spaces(s:str)->str {
+ // Chromium uses nonbreaking spaces in contenteditable text.
+ s.replace(" "," ").replace(" "," ")
+}
+fn key_event(mut keys:Vec<u64>,code:u32,flags:u32) {
+ keys.push(1);keys.push(pair(code,flags))
+ keys.push(0);keys.push(0);keys.push(0)
+}
+fn stroke(mut keys:Vec<u64>,code:u32,flags:u32) {
+ key_event(mut keys,code,flags)
+ key_event(mut keys,code,flags | 2)
+}
+fn plain_units(units:[u16])->bool {
+ if units.len()>256 {return false}
+ for c in units {
+    if !((c>=32 && c<768) || (c>=1024 && c<=1153) || (c>=1162 && c<1328) || (c>=8208 && c<=8231)) {return false}
+ }
+ true
+}
+fn modifiers_down()->bool needs {Win} {
+ for key in [16i32,17i32,18i32,91i32,92i32] {if Win.GetAsyncKeyState(key)<0 {return true}}
+ false
+}
+fn selection(tp:u64)->u64 needs {Win,Com} {
+ let ranges=object(tp,5)
+ defer release(ranges)
+ if number(ranges,3)!=1 {return 0}
+ get(ranges,4,0)
+}
+fn collapsed(r:u64)->bool needs {Win,Com} {
+ let diff=1i32
+ r!=0 && Com.compare(method(r,5),r,0,r,1,mut diff)>=0 && diff==0
+}
+fn preceding(caret:u64,expected:str)->bool needs {Win,Com} {
+ if !collapsed(caret) {return false}
+ let n=wide(expected).len().to_i32()-1
+ let count=0i32
+ Com.shift(method(caret,14),caret,0,0,0-n,mut count)>=0 && count==0-n &&
+    editor_spaces(range_text(caret,n+1))==editor_spaces(expected)
+}
+fn selection_matches(tp:u64,suffix:str,n:i32)->bool needs {Win,Com} {
+ let range=selection(tp)
+ defer release(range)
+ range!=0 && editor_spaces(range_text(range,n+1))==editor_spaces(suffix)
+}
+fn type_units(mut keys:Vec<u64>,value:str) needs {Win} {
+ let tail=wide(value)
+ for i in 0..tail.len()-1 {
+    let unit=if tail[i]<32 {32u32}else{tail[i].to_u32()}
+    stroke(mut keys,unit<<16,4)
+ }
+}
+fn send_keys(mut a:App,keys:[u64])->bool needs {Win,Com} {
+ let count=(keys.len()/5).to_u32()
+ if count==0 || !valid(a) || Win.GetForegroundWindow()!=a.top || modifiers_down() {return false}
+ let sent=Win.SendInput(count,keys,40)
+ if sent!=count {a.blocked=true;return false}
+ true
+}
+fn select_suffix(mut a:App,tp:u64,range:u64,old:str,cut:u64)->bool needs {Win,Com} {
+ let suffix=old[cut..old.len()].clone()
+ let units=wide(suffix)
+ let n=units.len()-1
+ let left=wide(old[..cut].clone()).len().to_i32()-1
+ let shifted=0i32
+ if left>0 && (Com.shift(method(range,14),range,0,0,left,mut shifted)<0 || shifted!=left) {return false}
+ if editor_spaces(range_text(range,n.to_i32()+1))!=editor_spaces(suffix) {return false}
+ // Some web editors acknowledge UIA Select without changing the DOM selection.
+ // Use keyboard selection only for simple text, then verify the actual selection.
+ if plain_units(units[..n]) {
+    let keys:Vec<u64> = []
+    key_event(mut keys,16,0)
+    for _i in 0..n {stroke(mut keys,37,1)}
+    key_event(mut keys,16,2)
+    if !send_keys(mut a,keys) {return false}
+ }else{
+    if accessible_id(a)!=a.runtime || modifiers_down() || Com.invoke(method(range,16),range)<0 {return false}
+ }
+ let until=Win.GetTickCount64()+250
+ loop {
+    if Win.GetForegroundWindow()!=a.top {return false}
+    if selection_matches(tp,suffix,n.to_i32()) {return true}
+    if Win.GetTickCount64()>=until {return false}
+    Win.Sleep(12)
+ }
+}
+
+test "chat streaming keeps complete Unicode characters across revisions" {
+ assert common_prefix("два слова","два слова и продолжение")=="два слова".len()
+ assert common_prefix("слово","слова")=="слов".len()
+ assert common_prefix("тест 😀","тест 😃")=="тест ".len()
+ assert common_prefix("тест","")==0
+ assert editor_spaces("а б в")=="а б в"
+ assert plain_units([1040,32,97])
+ assert !plain_units([55357,56832])
+}
+test "streaming sends Unicode as key pairs without a submit shortcut" {
+ let keys:Vec<u64> = []
+ stroke(mut keys,1040u32<<16,4)
+ assert keys.len()==10 && keys[1]==pair(1040u32<<16,4) && keys[6]==pair(1040u32<<16,6)
+}

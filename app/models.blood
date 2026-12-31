@@ -1,0 +1,124 @@
+namespace vox
+
+// The worker owns the current decoder until a replacement passes a session probe.
+fn bundled(root:str)->str {"${root}models/en-ru-uk.tzf"}
+fn usable_model(root:str,file:str,mut codes:Vec<str>)->u64 needs {Win} {
+ let path=if file=="" {bundled(root)}else{file.clone()}
+ if !fold(path).ends_with(".tzf") || path.contains("\0") {return 0}
+ let err=Vec.filled<u8>(512,0)
+ let candidate=Win.tinyasr_load_file(z(path),z("${root}models/silero_vad.onnx"),mut err,512)
+ if candidate==0 {return 0}
+ let n=Win.tinyasr_lang_count(candidate).to_u64()
+ if n>0 && n<=512 {
+    for i in 0..n {
+        let lang=from_c(Win.tinyasr_lang(candidate,i.to_u32()))
+        if lang!="" && lang.len()<=64 {codes.push(move lang)}
+    }
+ }
+ if !codes.is_empty() {
+    Win.tinyasr_set_threads(candidate,3)
+    if file=="" {return candidate}
+    let s=Win.tinyasr_session_new(candidate,z(codes[0]),0,4,0,mut err,512)
+    if s!=0 {Win.tinyasr_session_free(s);return candidate}
+ }
+ codes.clear()
+ Win.tinyasr_free(candidate)
+ 0
+}
+fn change_model(mut d:Decoder,c:Client,h:u64,path:str,switching:bool) needs {Win} {
+ let languages:Vec<str> = []
+ let candidate=usable_model(d.root,path,mut languages)
+ let rejected=candidate==0
+ if rejected && d.sound.model==0 && path!="" {candidate=usable_model(d.root,"",mut languages)}
+ if candidate!=0 {
+    if d.sound.model!=0 {Win.tinyasr_free(d.sound.model)}
+    d.sound.model=candidate
+ }
+ let status=if d.sound.model==0 {19}else{10}
+ notify(c,h,Reply {status,thread:Win.ThreadId(),value:if rejected {""}else{path.clone()},languages:move languages,rejected,switching})
+}
+fn speech_code(a:App)->str {
+ let preferred=if a.prefs.language!="" {a.prefs.language.clone()}else{match a.cfg.speech {1=>"en",2=>"uk",_=>"ru"}}
+ if a.languages.is_empty() || a.languages.contains(preferred) {return preferred}
+ a.languages[0].clone()
+}
+fn language_name(a:App,code:str)->str {
+ match code {"ru"=>label(a,71),"en"=>label(a,72),"uk"=>label(a,73),_=>code.clone()}
+}
+fn model_ready(mut a:App,reply:Reply) needs {Win,std.sys.Fs} {
+ a.engine=reply.status
+ if !reply.languages.is_empty() {
+    a.active_model=reply.value.clone()
+    a.languages=reply.languages.clone()
+ }
+ if a.engine!=10 {a.status=19;return}
+ if reply.rejected {
+    a.status=if reply.switching {152}else{153}
+    return
+ }
+ if reply.switching {
+    a.prefs.model=a.active_model.clone()
+    if a.active_model!="" && !a.prefs.paths.contains(a.active_model) {a.prefs.paths.push(a.active_model.clone())}
+    a.status=45
+    save_preferences(mut a)
+ }
+}
+fn select_model(mut a:App,c:Client,file:str) needs {Win} {
+ if a.engine==11 || a.phase!=0 {return}
+ if !enqueue(c,Request {kind:SWITCH_MODEL,generation:0,file:file.clone()}) {a.status=50;return}
+ a.engine=11
+ a.status=11
+ a.dirty=true
+}
+fn model_title(a:App)->str {
+ if a.engine==11 {return label(a,11)}
+ if a.active_model=="" {return "en-ru-uk.tzf"}
+ let parts=a.active_model.replace("\\","/").split("/")
+ parts[parts.len()-1].clone()
+}
+fn select_language(mut a:App) needs {Win,std.sys.Fs} {
+ let items:Vec<str> = []
+ let current=speech_code(a)
+ let sel=0i32
+ for code in a.languages {
+    if code==current {sel=items.len().to_i32()}
+    items.push(language_name(a,code))
+ }
+ if items.is_empty() {return}
+ let i=choose(a.h,items,sel)
+ if i<0 {return}
+ let code=a.languages[i.to_u64()].clone()
+ a.cfg.speech=match code {"en"=>1,"uk"=>2,_=>0}
+ a.prefs.language=move code
+ save_preferences(mut a)
+ persist(mut a)
+}
+fn model_menu(mut a:App,c:Client,add:bool) needs {Win,std.sys.Fs} {
+ if a.engine==11 {return}
+ if !add {
+    let paths:Vec<str> = [""].to_vec()
+    let names=[label(a,155)].to_vec()
+    let files=std.sys.Fs.list("${a.root}models") ?? []
+    let choices:Vec<str> = []
+    for f in files {
+        if f.kind==.File && fold(f.name).ends_with(".tzf") && fold(f.name)!="en-ru-uk.tzf" {choices.push("${a.root}models/${f.name}")}
+    }
+    choices.sort()
+    for path in a.prefs.paths {if !choices.contains(path){choices.push(path.clone())}}
+    let selected=0i32
+    for path in choices {
+        if path==a.active_model {selected=paths.len().to_i32()}
+        paths.push(path.clone())
+        let shown=if path.starts_with("${a.root}models/") {path[a.root.len()+7..].clone()}else{path.clone()}
+        names.push(shown.replace("&","&&"))
+    }
+    names.push(label(a,151))
+    let n=choose(a.h,names,selected)
+    if n<0 {return}
+    if n.to_u64()<paths.len() {select_model(mut a,c,paths[n.to_u64()].clone());return}
+ }
+ let path=dialog(a.h,3).replace("\\","/")
+ if path=="" {return}
+ let file=if fold(path)==fold(bundled(a.root)) {""}else{path.clone()}
+ select_model(mut a,c,file)
+}

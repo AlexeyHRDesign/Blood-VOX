@@ -1,0 +1,226 @@
+namespace vox
+fn shortcut(mut a:App,k:i32) needs {Win} {
+ if bind(mut a,k) {a.cfg.shortcut=k;a.status=45}else{a.status=42}
+}
+fn pick(mut a:App,c:Client,id:i32) needs {Win,Com,std.sys.Fs} {
+ a.dirty=true
+ if id==65 {stop(mut a,c,true);hide_to_tray(mut a);return}
+ if id==66 {Win.ShowWindow(a.h,6);return}
+ if id==67 {Win.ShowWindow(a.h,if Win.IsZoomed(a.h)!=0 {9}else{3});layout(mut a);return}
+ if id==4 {
+    stop(mut a,c,true)
+    a.cfg.enabled=1-a.cfg.enabled
+    a.status=if a.cfg.enabled==1 {45}else{22}
+    a.preview=false
+    let k=if a.cfg.enabled==1 {a.cfg.shortcut}else{4}
+    let _=bind(mut a,k)
+    persist(mut a);return
+ }
+ if a.phase!=0 {return}
+ if id==1 || id==2 || id==3 || id==77 || id==138 || id==462 {
+    a.page=if id==462 {163}else{id};a.preview=id==3;a.binding=false
+    if id==2 {refresh_startup(mut a)}
+    if id==138 {scan_catalog(mut a);a.catalog.note=if a.prefs_error {70}else{0}}
+    return
+ }
+ if id==161 && a.page==3 {
+    a.prefs.positioned=false;a.prefs.center_x=0;a.prefs.center_y=0
+    a.preview=true
+    save_preferences(mut a);return
+ }
+ if id>=430 && id<=459 && a.page==163 {rules_action(mut a,id);return}
+ if id>=400 && id<420 && a.page==138 {mods_action(mut a,id);return}
+ if a.page==1 && (id==150 || id==151) {model_menu(mut a,c,id==151);return}
+ if id==7 {if a.engine!=11 {select_language(mut a)};return}
+ if id>=120 && id<190 && a.page==77 {edit_dict(mut a,id);return}
+ match id {
+    58=>{a.status=if clip_set(a.h,read_field(a.edit)) {62}else{63}}
+    59=>{Win.SetWindowTextW(a.edit,[0]);Win.SetFocus(a.edit);a.status=45}
+    75=>begin(mut a,c,3)
+    6=>{
+        a.devices=devices()
+        let items=[label(a,12)].to_vec()
+        for s in a.devices {items.push(s.clone())}
+        let n=choose(a.h,items,a.cfg.device)
+        if n>=0 {a.cfg.device=n;a.device_name=if n>0 {items[n.to_u64()].clone()}else{""}}
+    }
+    23 | 35=>{
+        let b:i32=if id==35 {54}else{71}
+        let n=choose(a.h,[label(a,b),label(a,b+1),label(a,b+2)].to_vec(),if id==23 {a.cfg.ui}else{a.cfg.size})
+        if n>=0 {if id==23 {a.cfg.ui=n;let _=Win.SendText(a.search,5377,1,wide(label(a,83)))}else{a.cfg.size=n}}
+    }
+    24=>{
+        let n=choose(a.h,[label(a,13),label(a,26)].to_vec(),yes(a.cfg.shortcut!=4))
+        if n==0 {shortcut(mut a,4)}else if n==1 {Win.SetFocus(a.h);a.binding=true}
+    }
+    60=>shortcut(mut a,4)
+    390 | 391=>a.cfg.toggle_shortcut=id==391
+    392=>{toggle_startup(mut a);return}
+    98=>a.cfg.live=1-a.cfg.live
+    32=>a.cfg.overlay=1-a.cfg.overlay
+    33=>a.cfg.timer=1-a.cfg.timer
+    37=>a.preview=!a.preview
+    380 | 381 | 382 | 383=>a.cfg.color=id-380
+    36=>{
+        let n=choose(a.h,["20 %","40 %","60 %","80 %","100 %"].to_vec(),a.cfg.glass/20-1)
+        if n>=0 {a.cfg.glass=20*(n+1)}
+    }
+    _=>return
+ }
+ persist(mut a)
+}
+fn signed_word(v:u64)->i32 {
+ let n=(v & 65535).to_i32()
+ if n>=32768 {n-65536}else{n}
+}
+fn pointer(mut a:App,c:Client,m:Msg) needs {Win,Com,std.sys.Fs} {
+ let x=signed_word(m.lp).to_f32()/a.scale-a.ox.to_f32()
+ let y=signed_word(m.lp>>16).to_f32()/a.scale-a.oy.to_f32()
+ let id=locate(a,x,y)
+ if a.hover!=id {a.hover=id;a.dirty=true}
+ if m.id==0x200 {
+    let _=Win.TrackMouseEvent([pair(24,2),a.h,0])
+    if id!=0 {Win.SetCursor(Win.LoadCursorW(0,32649))}
+    if a.press==134 {track(mut a.lex,y.to_i32(),false);a.dirty=true}
+ }
+ if m.id==0x201 {
+    a.press=id
+    a.binding=false
+    if id==68 {Win.SetFocus(a.edit);begin(mut a,c,4)}
+    else if id==134 {track(mut a.lex,y.to_i32(),true);a.dirty=true}
+    else if a.page==1 && rect(222,306,522,124).contains(x,y) {Win.SetFocus(a.edit)}
+    else {Win.SetFocus(a.h)}
+ }
+ if m.id==0x202 {
+    let pressed=a.press
+    a.press=0
+    a.lex.drag=-1
+    if pressed==68 && a.source==4 {finish_recording(mut a)}
+    else if pressed!=0 && pressed==id && id!=134 {pick(mut a,c,id)}
+ }
+}
+fn key_down(mut a:App,c:Client,k:i32) needs {Win,Com,std.sys.Fs} {
+ if a.binding {
+    if k==16 || k==17 || k==18 {return}
+    a.binding=false
+    if k==27 {return}
+    let mods=yes(Win.GetKeyState(18)<0)+2*yes(Win.GetKeyState(17)<0)+4*yes(Win.GetKeyState(16)<0)
+    if ((mods & 3)==0 && (k<112 || k>135)) || k==91 || k==92 {a.status=48}
+    else {shortcut(mut a,k+256*mods);persist(mut a)}
+ }else if k==27 {
+    if a.phase!=0 {stop(mut a,c,true)}else if a.page==77 && a.lex.mode!=0 {pick(mut a,c,124)}else{pick(mut a,c,65)}
+ }else if a.page==77 && a.lex.mode>=2 {
+    if k==13 {pick(mut a,c,120)}
+    if k==9 && a.lex.mode==2 {Win.SetFocus(if Win.GetFocus()==a.term {a.variants}else{a.term})}
+ }
+ a.dirty=true
+}
+fn handle(mut a:App,c:Client,m:Msg)->bool needs {Win,Com,std.sys.Fs} {
+ if hud_input(mut a,m) {return true}
+ if m.id==0x100 && a.page==77 && !a.binding {
+    if m.wp==70 && Win.GetKeyState(17)<0 {
+        a.lex.mode=0
+        sync(a)
+        Win.SetFocus(a.search)
+        let _=Win.SendMessageW(a.search,177,0,std.u64.MAX)
+        a.dirty=true
+        return true
+    }
+    if a.lex.mode<2 && (m.wp==33 || m.wp==34 || m.wp==38 || m.wp==40) {
+        let step:i32=if m.wp==33 || m.wp==34 {if a.lex.mode==1 {6}else{7}}else{1}
+        let dest=offset(a.lex)+if m.wp==33 || m.wp==38 {0-step}else{step}
+        scroll(mut a.lex,dest)
+        a.dirty=true
+        return true
+    }
+ }
+ if m.id==0x100 || m.id==0x104 {
+    if a.binding || m.wp==27 || (a.page==77 && a.lex.mode>=2 && (m.wp==9 || m.wp==13)) {key_down(mut a,c,m.wp.to_i32());return true}
+ }
+ if m.h==a.h {
+    match m.id {
+        0x200 | 0x201 | 0x202=>pointer(mut a,c,m)
+        0x2a3=>{a.hover=0;a.dirty=true}
+        0x8051=>{if (a.testing || m.wp==Win.GetForegroundWindow()) && a.key==4 {shortcut_down(mut a,c,1)};return true}
+        0x8052=>{if a.source==1 && !a.cfg.toggle_shortcut {finish_recording(mut a)};return true}
+        0x9215=>{if a.press==68 && a.source==4 {stop(mut a,c,true)};a.press=0;a.lex.drag=-1;return true}
+        0x8061=>return true
+        0x8060=>{poll_replies(mut a,c);return true}
+        0x113=>{
+            if m.wp==1 {tick(mut a,c)}
+            else if m.wp==2 && a.tray_retries>0 {
+                if !a.tray {tray(mut a,false)}
+                a.tray_retries-=1
+                if a.tray || a.tray_retries==0 {
+                    Win.KillTimer(a.h,2)
+                    a.tray_retries=0
+                    if !a.tray && Win.IsWindowVisible(a.h)==0 {request_open(mut a)}
+                }
+            }
+            return true
+        }
+        0x312=>{if m.wp==2 {stop(mut a,c,true)}else if m.wp==1 && a.key!=4 {shortcut_down(mut a,c,2)};return true}
+        0x9005 | 0x92e0=>{layout(mut a);return true}
+        0x9010=>{pick(mut a,c,65);return true}
+        0x90a3=>{pick(mut a,c,67);return true}
+        0x9111=>{
+            if m.lp==a.search && (m.wp>>16)==768 {
+                let q=read_field(a.search)
+                search(mut a.lex,q)
+                if !a.lex.blocked {a.lex.message=0}
+            }
+            a.dirty=true;return true
+        }
+        0x920a=>{
+            let delta=signed_word(m.wp>>16)
+            a.dirty=true
+            if a.page==163 {scroll_rules(mut a,0-delta/120)}
+            else if a.page==138 {scroll_mods(mut a.catalog,0-delta/120)}
+            else if a.page==77 && a.lex.mode<2 {
+                let at=offset(a.lex)-delta/120
+                scroll(mut a.lex,at)
+                a.dirty=true
+            }else if a.page==1 {let _=Win.SendMessageW(a.edit,277,if delta>0 {0}else{1},0)}
+            return true
+        }
+        0x8001 | 0x11001=>{
+            if a.testing {
+                if m.wp==0 {return false}
+                if m.wp==24 {shortcut(mut a,m.lp.to_i32())}
+                if m.wp==23 && m.lp<3 {a.cfg.ui=m.lp.to_i32()}
+                if m.wp==104 {stop(mut a,c,true)}
+                if a.fixture && m.wp==401 && m.lp<4 {choose_theme(mut a,m.lp.to_i32())}
+                if a.fixture && m.wp==150 && m.lp<3 {
+                    let file=match m.lp {0=>"",1=>"${a.root}models/пример.tzf",_=>"${a.root}models/broken.tzf"}
+                    select_model(mut a,c,file)
+                }
+                if a.fixture && m.wp==430 {save_rule(mut a,"sample.exe",1)}
+                a.dirty=true
+            }
+            return true
+        }
+        0x8003 | 0x11003=>{request_open(mut a);a.dirty=true;return true}
+        0x8002 | 0x11002=>{
+            if m.lp==0x202 {request_open(mut a)}
+            if m.lp==0x205 || m.lp==0x7b {
+                let list=[label(a,28),label(a,if a.cfg.enabled==1 {29}else{30}),label(a,31)].to_vec()
+                if a.last!="" {list.push(label(a,47));list.push(label(a,174))}
+                match choose(a.h,list,-1) {
+                    0=>request_open(mut a)
+                    1=>pick(mut a,c,4)
+                    2=>return false
+                    3=>{let _=Win.MessageBoxW(a.h,wide(a.last),wide(label(a,47)),0)}
+                    4=>{a.status=if clip_set(a.h,a.last) {62}else{63}}
+                    _=>{}
+                }
+            }
+            a.dirty=true;return true
+        }
+        15=>{a.dirty=true;return true}
+        _=>{}
+    }
+ }
+ Win.TranslateMessage(m)
+ Win.DispatchMessageW(m)
+ true
+}

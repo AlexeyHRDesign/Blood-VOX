@@ -1,0 +1,243 @@
+namespace vox
+fn snapshot(mut a:App)->bool needs {Win,Com} {
+ if !valid(a) || Win.GetWindowTextLengthW(a.target)>524288 {return false}
+ let n=Win.SendMessageW(a.target,14,0,0)
+ if n>524288 {return false}
+ let v=Vec.filled<u16>(n+1,0)
+ let _=Win.SendMessageW(a.target,13,n+1,Win.addrW(v,0,0))
+ a.before=text(v)
+ let start=0u32
+ let end=0u32
+ Win.Sel(a.target,176,mut start,mut end)
+ a.first=start
+ a.end=end
+ a.draft=""
+ a.blocked=false
+ if end.to_u64()>n || start>end {return false}
+ a.selection=text(v[start.to_u64()..end.to_u64()])
+ true
+}
+fn waiting_field(a:App)->bool {a.forced && a.target==0 && a.runtime.is_empty()}
+// An explicit application rule can start audio before a field exists.
+// Bind at most once. Recheck the original foreground window before any retry.
+fn bind_field(mut a:App)->bool needs {Win,Com} {
+ if a.top==0 || Win.GetForegroundWindow()!=a.top {return false}
+ let input=input_target(a)
+ if input.field==0 && input.runtime.is_empty() {return false}
+ a.target=input.field
+ a.sci=move input.sci
+ a.runtime=move input.runtime
+ if a.sci.is_empty() && a.runtime.is_empty() && !snapshot(mut a) {
+    a.target=0
+    return false
+ }
+ true
+}
+fn deliver(mut a:App,value:str,cancel:bool)->bool needs {Win,Com} {
+ if waiting_field(a) {return cancel}
+ if !a.sci.is_empty() {return sci_deliver(mut a,value,cancel)}
+ if !a.runtime.is_empty() {
+    // Keep the event loop free for interim updates. At release there is no
+    // next tick, so give the editor a short bounded window to catch up.
+    let until=Win.GetTickCount64()+360
+    loop {
+        if accessible_send(mut a,value,cancel) {return true}
+        if a.phase==1 && !cancel {return false}
+        if a.blocked || Win.GetForegroundWindow()!=a.top || Win.GetTickCount64()>=until {return false}
+        Win.Sleep(15)
+    }
+ }
+ if a.blocked || !valid(a) {a.blocked=true;return false}
+ let target=a.target
+ let n=Win.SendMessageW(target,14,0,0)
+ if n>524288 {return false}
+ let current=Vec.filled<u16>(n+1,0)
+ let _=Win.SendMessageW(target,13,n+1,Win.addrW(current,0,0))
+ if text(current)!=a.before {a.blocked=true;return false}
+ let start=0u32
+ let end=0u32
+ Win.Sel(target,176,mut start,mut end)
+ if cancel && a.draft=="" {return true}
+ if a.draft=="" && (start!=a.first || end!=a.end) {a.blocked=true;return false}
+ if a.draft!="" && (start!=end || start.to_u64()!=a.first.to_u64()+wide(a.draft).len()-1) {a.blocked=true;return false}
+ if !cancel && a.phase==1 && a.first!=a.end {return false}
+ if !cancel && a.draft==value {return true}
+ let cut=if cancel {0u64}else{common_prefix(a.draft,value)}
+ let from=a.first.to_u64()+wide(a.draft[..cut].clone()).len()-1
+ let last=end.to_u64()
+ let patch=if cancel {a.selection.clone()}else{value[cut..value.len()].clone()}
+ if !valid(a) {a.blocked=true;return false}
+ if from!=start.to_u64() {let _=Win.SendMessageW(target,177,from,last)}
+ Win.Sel(target,176,mut start,mut end)
+ if start.to_u64()!=from || end.to_u64()!=last || !valid(a) {a.blocked=true;return false}
+ let _=Win.SendText(target,194,1,wide(patch))
+ if cancel {let _=Win.SendMessageW(target,177,a.first.to_u64(),a.end.to_u64())}
+ a.draft=value.clone()
+ let count=Win.SendMessageW(target,14,0,0)
+ if count>1048576 {return false}
+ let after=Vec.filled<u16>(count+1,0)
+ let _=Win.SendMessageW(target,13,count+1,Win.addrW(after,0,0))
+ a.before=text(after)
+ true
+}
+fn finish_recording(mut a:App) needs {Win} {
+ if a.phase!=1 {return}
+ if a.source==1 {Win.SetPropA(a.h,b"eligible\0",0)}
+ a.phase=2
+ a.status=16
+ a.dirty=true
+}
+fn shortcut_down(mut a:App,c:Client,source:i32) needs {Win,Com,std.sys.Fs} {
+ if a.binding {return}
+ if a.phase==0 {begin(mut a,c,source)}
+ else if a.source==source && a.cfg.toggle_shortcut {finish_recording(mut a)}
+}
+fn begin(mut a:App,c:Client,source:i32) needs {Win,Com,std.sys.Fs} {
+ if a.phase!=0 || a.cfg.enabled==0 || a.engine!=10 {return}
+ a.dirty=true
+ a.runtime.clear()
+ a.sci.clear()
+ a.draft=""
+ a.value_draft=false
+ a.first=0;a.end=0;a.blocked=false;a.pending_focus=0
+ a.target=a.edit
+ a.forced=false
+ a.top=a.h
+ // The isolated WAV fixture only targets the in-app editor.
+ if !a.testing && (source==1 || source==2) {
+    a.top=Win.GetForegroundWindow()
+    let mode=app_mode(a,a.top)
+    if mode==2 || a.top==0 {return}
+    a.forced=mode==1
+    a.target=0
+    if !bind_field(mut a) && !a.forced {a.status=49;return}
+    a.checked=Win.GetTickCount64()
+ }
+ if source==3 {
+    a.audio_path=dialog(a.h,0)
+    if a.audio_path=="" {return}
+ }
+ if (a.testing || (source!=1 && source!=2)) && a.target==a.edit && !snapshot(mut a) {a.status=49;return}
+ a.generation+=1
+ a.submitted=false
+ a.sound.partial=""
+ a.sound.failed=false
+ c.current.store(a.generation,.Release)
+ if !enqueue(c,Request {kind:START,generation:a.generation,language:speech_code(a),user:a.lex.user.clone(),defaults:a.lex.defaults.clone()}) {
+    c.current.store(0,.Release);a.status=50;return
+ }
+ if !a.testing && source!=3 {
+    let id=a.cfg.device
+    let m=devices()
+    if id>0 && (id.to_u64()>m.len() || m[id.to_u64()-1]!=a.device_name) {
+        invalidate(mut a,c);a.status=64;return
+    }
+    if !mic_start(mut a.sound,id) {mic_stop(mut a,c,true);invalidate(mut a,c);a.status=18;return}
+ }
+ a.phase=if source==3 {2}else{1}
+ a.preview=false
+ a.status=if source==3 {16}else{15}
+ a.since=Win.GetTickCount64()
+ a.level=0.0
+ a.source=source
+ a.dirty=true
+ if !a.testing {let _=Win.RegisterHotKey(a.h,2,16384,27)}
+}
+fn stop(mut a:App,c:Client,cancel:bool) needs {Win,Com,std.sys.Fs} {
+ if a.phase==0 {return}
+ if cancel {
+    invalidate(mut a,c)
+    mic_stop(mut a,c,true)
+    complete(mut a,"",21)
+    return
+ }
+ if a.submitted {return}
+ if waiting_field(a) && !a.blocked {let _=bind_field(mut a)}
+ finish_recording(mut a)
+ mic_stop(mut a,c,false)
+ let file=if a.testing {"${a.root}../build/ru.wav"}else if a.source==3 {a.audio_path.clone()}else{""}
+ a.submitted=true
+ if a.sound.failed || !enqueue(c,Request {kind:FINISH,generation:a.generation,file:move file}) {
+    invalidate(mut a,c)
+    complete(mut a,"",76)
+ }
+}
+fn complete(mut a:App,result:str,status:i32) needs {Win,Com,std.sys.Fs} {
+ if a.source==1 {Win.SetPropA(a.h,b"eligible\0",0)}
+ if !a.testing {Win.UnregisterHotKey(a.h,2)}
+ a.phase=2
+ a.status=status
+ if result=="" {let _=deliver(mut a,"",true)}
+ else if !deliver(mut a,result,false) {a.last=result.clone();a.status=if waiting_field(a) {175}else if valid(a) {105}else{46}}
+ else if !a.testing && a.mods.done!="" {let _=Win.PlaySoundW(wide(a.mods.done),0,0x20003)}
+ a.phase=0
+ a.source=0
+ a.top=0
+ a.target=0
+ a.runtime.clear()
+ a.sci.clear()
+ a.dirty=true
+ a.before=""
+ a.selection=""
+ a.draft=""
+ overlay(mut a)
+}
+fn tick(mut a:App,c:Client) needs {Win,Com,std.sys.Fs} {
+ poll_replies(mut a,c)
+ if a.phase==2 {stop(mut a,c,false);overlay(mut a);return}
+ if a.meter_view.gpu!=0 && a.phase==0 && (!a.preview || Win.IsWindowVisible(a.h)==0 || Win.IsIconic(a.h)!=0) && Win.GetTickCount64()-a.hud_last>1800 {
+    release_meter(mut a)
+ }
+ if !a.testing && (!a.prefs.rules.is_empty() || a.suspended) {update_binding(mut a,Win.GetForegroundWindow())}
+ if !a.testing && a.phase==0 && a.cfg.enabled==1 && a.engine==10 && a.key==4 && !a.binding {
+    let now=Win.GetTickCount64()
+    let top=Win.GetForegroundWindow()
+    if now-a.checked>=220 || top!=a.top {
+        a.checked=now
+        a.top=top
+        a.forced=a.rule_mode==1
+        let input=if top!=0 && a.rule_mode==0 {input_target(a)}else{InputTarget {}}
+        let allowed=top!=0 && (a.rule_mode==1 || input.field!=0 || !input.runtime.is_empty())
+        Win.SetPropA(a.h,b"eligible\0",if allowed {top}else{0})
+    }
+ }else{
+    // The hook must still receive the second click in the original window.
+    let listen=a.phase==1 && a.source==1 && a.cfg.toggle_shortcut
+    Win.SetPropA(a.h,b"eligible\0",if listen {a.top}else{0})
+ }
+ if a.phase==1 {
+    drain(mut a,c,true)
+    let released=a.source==2 && !a.cfg.toggle_shortcut && Win.GetAsyncKeyState(a.key & 255)>=0
+    let lost_window=!a.testing && a.source==1 && a.cfg.toggle_shortcut && a.top!=Win.GetForegroundWindow()
+    if a.sound.failed || Win.GetTickCount64()-a.since>=120000 || released || lost_window {
+        stop(mut a,c,false);return
+    }
+    if waiting_field(a) {
+        let now=Win.GetTickCount64()
+        if a.top!=Win.GetForegroundWindow() {a.blocked=true;stop(mut a,c,false);return}
+        if now-a.checked>=200 {
+            a.checked=now
+            let _=bind_field(mut a)
+        }
+    }else if !a.runtime.is_empty() {
+        if a.top!=Win.GetForegroundWindow() {stop(mut a,c,false);return}
+        let current=accessible_id(a)
+        if current.is_empty() {
+            let now=Win.GetTickCount64()
+            if a.pending_focus==0 {a.pending_focus=now}
+            if now-a.pending_focus>=500 {stop(mut a,c,false)}
+            return
+        }
+        if current!=a.runtime {stop(mut a,c,false);return}
+        a.pending_focus=0
+    }else if !valid(a) {a.blocked=true;stop(mut a,c,false);return}
+    if a.cfg.live!=0 && !a.blocked && !waiting_field(a) {
+        let raw=a.sound.partial.clone()
+        if raw!="" {
+            let s=resolve(a.lex,raw)
+            if s!=a.draft {let _=deliver(mut a,s,false)}
+        }
+    }
+ }
+ if a.phase!=0 || a.preview {overlay(mut a)}
+}

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
+ <defs><linearGradient id="ruby" x1="0%" y1="0%" x2="0%" y2="100%"><stop stop-color="#ff8594"/><stop offset="1" stop-color="#e6193e"/></linearGradient></defs>
+ <path d="M32 1C28 13 6 26 6 40C6 54 18 63 32 63C47 63 58 53 58 39C58 26 38 12 32 1Z" fill="url(#ruby)"/>
+ <path stroke="#260810" stroke-linecap="round" stroke-width="4.3" d="M18 36v6M25 31v16M32 25v28M39 32.5v13M46 36.5v5"/>
+</svg>

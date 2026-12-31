@@ -1,0 +1,44 @@
+term	en	ru	uk
+3D	three d|3 d	три дэ|три ди|3д|тридэ	три де|три ді|3д
+UV	u v	ю ви|юви	ю ві|юві
+Geometry Nodes	geometrynodes	геометри нодс|джиометри ноудс|геометрия нодс	геометрі нодс|джіометрі ноудс
+Shader Editor	shadereditor	шейдер эдитор	шейдер едітор
+UV Editor	u v editor	юви эдитор	юві едітор
+UV mapping	u v mapping	юви маппинг|ю ви маппинг	юві мапінг|ю ві мапінг
+UV unwrap	u v unwrap	юви анврап|ю ви анврап	юві анврап|ю ві анврап
+UDIM	u dim|u d i m	юдим|ю дим	юдім|ю дім
+FBX	f b x	эф би икс|фбикс	еф бі ікс
+OBJ	o b j	оу би джей|о би джей	оу бі джей
+glTF	g l t f	джи эл ти эф	джі ел ті еф
+GLB	g l b	джи эл би	джі ел бі
+STL	s t l	эс ти эл	ес ті ел
+OpenUSD	open usd	опен ю эс ди	опен ю ес ді
+USDZ	u s d z	ю эс ди зет	ю ес ді зет
+NURBS	nurbs	нурбс|нёрбс	нурбс
+CAD	c a d	си эй ди	сі ей ді
+ZRemesher	z remesher|zee remesher	зиремешер|зи ремешер	зіремешер|зі ремешер
+DynaMesh	dyna mesh	дайнамеш|дина меш	дайнамеш|дінамеш
+Quad Remesher	quadremesher	квад ремешер	квад ремешер
+RizomUV	rizom uv|rizom u v	ризом юви|ризом ю ви	різом юві|різом ю ві
+UVPackmaster	uv packmaster|uv pack master	юви пакмастер	юві пакмастер
+MeshLab	mesh lab	мешлаб|меш лаб	мешлаб|меш лаб
+Meshmixer	mesh mixer	мешмиксер	мешміксер
+3DCoat	3d coat|three d coat	три ди коут|три дэ коут	три ді коут|три де коут
+Fusion 360	fusion three sixty	фьюжн 360|фьюжн триста шестьдесят	ф'южн 360|ф’южн 360
+SolidWorks	solid works	солидворкс	солідворкс
+SketchUp	sketch up	скетчап|скетч ап	скетчап|скетч ап
+AutoCAD	auto cad	автокад	автокад
+Plasticity	plasticity	пластисити	пластісіті
+SubD	sub d	сабди|саб ди	сабді|саб ді
+Subdivision Surface	sub division surface	сабдивижн серфейс|сабдивижн сёрфейс	сабдівіжн серфейс
+low-poly	low poly|lowpoly	лоуполи|лоу поли	лоуполі|лоу полі
+high-poly	high poly|highpoly	хайполи|хай поли	хайполі|хай полі
+hard surface	hard-surface|hardsurface	хард сурфейс|хард серфейс	хард сурфейс|хард серфейс
+normal map	normalmap	нормал мап|нормалмап	нормал мап|нормалмап
+ambient occlusion	ambientocclusion	эмбиент окклюжн|амбиент оклюжн	ембієнт оклюжн|амбієнт оклюжн
+displacement map	displacementmap	дисплейсмент мап	дісплейсмент мап
+LOD	l o d	эл оу ди	ел оу ді
+IK rig	i k rig	ай кей риг	ай кей ріг
+FK rig	f k rig	эф кей риг	еф кей ріг
+BMesh	b mesh	би меш|бимеш	бі меш|бімеш
+bpy	b p y	би пи уай|би пай	бі пі вай|бі пай
