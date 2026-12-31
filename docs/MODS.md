@@ -34,12 +34,13 @@ The initial theme filename is `theme.json`. Use a distinct name for a pack you d
 
 ## How a pack fits together
 
-The [included example](../examples/mods) changes the palette, replaces a Russian label and adds two terms. Merge only the parts you want into the destination below. Keep existing fixed-name files backed up outside the scanned folders.
+The [included example](../examples/mods) changes the palette, replaces a Russian label and adds two terms. It also includes [Amber](../examples/mods/themes/Amber.json), the optional theme from the README demo. Merge only the parts you want into the destination below. Keep existing fixed-name files backed up outside the scanned folders.
 
 ```text
 VoxBlood.exe
 mods/
   themes/theme.json
+  themes/Amber.json
   dictionaries/studio.txt
   languages/ru.tsv
 ```
