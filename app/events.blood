@@ -6,6 +6,7 @@ extern service Win {
     fn SetPropA(h:u64,@ptr name:[u8],v:u64) = "SetPropA"
     fn DefWindowProcW(p0: u64, p1: u32, p2: u64, p3: u64) -> u64 = "DefWindowProcW"
     fn PostMessageW(p0: u64, p1: u32, p2: u64, p3: u64) = "PostMessageW"
+    fn SetTimer(h:u64,id:u64,ms:u32,callback:u64)->u64 = "SetTimer"
     fn GetPropA(p0: u64, @ptr p1: [u8]) -> u64 = "GetPropA"
     fn GetWindowLongPtrW(p0: u64, p1: i32) -> u64 = "GetWindowLongPtrW"
     fn GetCursorPos(@ptr mut p0: [i32]) = "GetCursorPos"
@@ -92,7 +93,9 @@ pub fn hud_proc(h:u64,msg:u32,wp:u64,lp:u64)->u64 needs {Win} {
 pub fn focus_event(hook:u64,event:u32,window:u64,object_id:i32,child:i32,tid:u32,time:u32) needs {Win} {
     let h=Win.FindWindowA(b"VoxBlood.D3D12.Settings.1\0",0)
     if h!=0 && Win.GetPropA(h,b"focus_pending\0")==0 {
-        Win.SetPropA(h,b"focus_pending\0",1)
+        // A modal Windows loop can dispatch the wakeup without returning it
+        // to pump(). Only coalesce while a retry is guaranteed to be armed.
+        if Win.SetTimer(h,7,100,0)!=0 {Win.SetPropA(h,b"focus_pending\0",1)}
         Win.PostMessageW(h,0x8063,0,0)
     }
 }

@@ -161,11 +161,7 @@ fn handle(mut a:App,c:Client,m:Msg)->bool needs {Win,Com,std.sys.Fs} {
             if a.source==1 && !a.cfg.toggle_shortcut {finish_recording(mut a)};return true}
         0x9215=>{if a.press==68 && a.source==4 {stop(mut a,c,true)};a.press=0;a.lex.drag=-1;return true}
         0x8062=>{a.status=42;a.dirty=true;return true}
-        0x8063=>{
-            Win.SetPropA(a.h,b"focus_pending\0",0)
-            a.idle.refresh=true
-            return true
-        }
+        0x8063=>{a.idle.refresh=true;return true}
         0x8061=>return true
         0x8060=>{poll_replies(mut a,c);a.dirty=true;return true}
         0x113=>{

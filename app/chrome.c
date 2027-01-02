@@ -1,5 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <commctrl.h>
 #include <dwmapi.h>
 #include <shellscalingapi.h>
 #include <stdint.h>
@@ -9,6 +10,8 @@ typedef struct {
     HFONT font;
     HBRUSH background;
     HBRUSH highlight;
+    HBRUSH border;
+    HWND popup;
     COLORREF foreground;
     COLORREF accent;
     int dpi;
@@ -23,6 +26,85 @@ static int scaled(int value, int dpi) {
 
 static COLORREF from_rgb(uint32_t rgb) {
     return RGB((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255);
+}
+
+// Windows owns popup placement, scrolling and input. Owner-draw covers only
+// the rows, so give the native menu window its own matching non-client frame.
+static _Thread_local MenuAppearance *opening_menu;
+
+static void menu_frame(HWND window, HDC target, const MenuAppearance *style, BOOL row) {
+    RECT bounds;
+    if (!GetWindowRect(window, &bounds)) return;
+    int w = bounds.right - bounds.left, h = bounds.bottom - bounds.top;
+    int diameter = scaled(18, style->dpi);
+    int edge = scaled(1, style->dpi);
+    HRGN outline = CreateRoundRectRgn(0, 0, w + 1, h + 1, diameter, diameter);
+    if (!outline) return;
+    HRGN inner = CreateRoundRectRgn(edge, edge, w + 1 - edge, h + 1 - edge,
+                                    diameter - 2 * edge, diameter - 2 * edge);
+    HDC dc = target ? target : GetWindowDC(window);
+    if (dc && inner) {
+        RECT client;
+        if (GetClientRect(window, &client)) {
+            MapWindowPoints(window, NULL, (POINT *)&client, 2);
+            OffsetRect(&client, -bounds.left, -bounds.top);
+            if (row) {
+                OffsetRgn(outline, -client.left, -client.top);
+                OffsetRgn(inner, -client.left, -client.top);
+            } else {
+                int saved = SaveDC(dc);
+                if (saved) {
+                    ExcludeClipRect(dc, client.left, client.top, client.right, client.bottom);
+                    FillRgn(dc, inner, style->background);
+                    RestoreDC(dc, saved);
+                }
+            }
+            CombineRgn(outline, outline, inner, RGN_DIFF);
+            FillRgn(dc, outline, style->border);
+        }
+    }
+    if (dc && !target) ReleaseDC(window, dc);
+    if (inner) DeleteObject(inner);
+    DeleteObject(outline);
+}
+
+static LRESULT CALLBACK menu_proc(HWND window, UINT msg, WPARAM wp, LPARAM lp,
+                                  UINT_PTR id, DWORD_PTR data) {
+    MenuAppearance *style = (MenuAppearance *)data;
+    if (msg == WM_NCDESTROY) {
+        style->popup = NULL;
+        RemoveWindowSubclass(window, menu_proc, id);
+    }
+    if (msg == WM_NCPAINT) {
+        menu_frame(window, NULL, style, FALSE);
+        return 0;
+    }
+    if (msg == WM_WINDOWPOSCHANGED && !(((WINDOWPOS *)lp)->flags & SWP_NOSIZE)) {
+        WINDOWPOS *pos = (WINDOWPOS *)lp;
+        int d = scaled(18, style->dpi);
+        if (pos->cx > 0 && pos->cy > 0) {
+            HRGN clip = CreateRoundRectRgn(0, 0, pos->cx + 1, pos->cy + 1, d, d);
+            if (clip && !SetWindowRgn(window, clip, FALSE)) DeleteObject(clip);
+        }
+    }
+    LRESULT result = DefSubclassProc(window, msg, wp, lp);
+    if (msg == WM_PRINT && (lp & PRF_NONCLIENT)) menu_frame(window, (HDC)wp, style, FALSE);
+    return result;
+}
+
+static LRESULT CALLBACK menu_open(int code, WPARAM wp, LPARAM lp) {
+    if (code == HC_ACTION && opening_menu) {
+        const CWPSTRUCT *event = (const CWPSTRUCT *)lp;
+        if (event->message == WM_CREATE && GetClassLongW(event->hwnd, GCW_ATOM) == 32768) {
+            if (SetWindowSubclass(event->hwnd, menu_proc, 1, (DWORD_PTR)opening_menu)) {
+                opening_menu->popup = event->hwnd;
+                COLORREF none = DWMWA_COLOR_NONE;
+                DwmSetWindowAttribute(event->hwnd, DWMWA_BORDER_COLOR, &none, sizeof(none));
+            }
+            opening_menu = NULL;
+        }
+    }
+    return CallNextHookEx(NULL, code, wp, lp);
 }
 
 uint32_t vox_menu_message(uint64_t owner, uint32_t message, uint64_t param) {
@@ -73,6 +155,8 @@ uint32_t vox_menu_message(uint64_t owner, uint32_t message, uint64_t param) {
         row.right -= scaled(12, dpi);
         DrawTextW(dc, (const wchar_t *)item->itemData, -1, &row,
             DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+        // The rounded corners extend into the first and last client rows.
+        if (style->popup) menu_frame(style->popup, dc, style, TRUE);
         RestoreDC(dc, saved);
         return 1;
     }
@@ -113,6 +197,11 @@ int32_t vox_choose_menu(uint64_t owner_handle, const wchar_t *labels, uint32_t c
     if (!high_contrast) {
         style.background = CreateSolidBrush(from_rgb(colors[0]));
         style.highlight = CreateSolidBrush(from_rgb(colors[1]));
+        COLORREF panel = from_rgb(colors[0]);
+        style.border = CreateSolidBrush(RGB(
+            (5 * GetRValue(panel) + 3 * GetRValue(style.accent)) / 8,
+            (5 * GetGValue(panel) + 3 * GetGValue(style.accent)) / 8,
+            (5 * GetBValue(panel) + 3 * GetBValue(style.accent)) / 8));
         style.font = CreateFontW(-scaled(13, dpi), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
             DEFAULT_PITCH, L"Segoe UI");
@@ -168,15 +257,26 @@ int32_t vox_choose_menu(uint64_t owner_handle, const wchar_t *labels, uint32_t c
             InflateRect(&placement.rcExclude, 0, gap);
         }
         SetForegroundWindow(owner);
+        HHOOK hook = NULL;
+        if (styled && style.border) {
+            hook = SetWindowsHookExW(WH_CALLWNDPROC, menu_open, NULL, GetCurrentThreadId());
+            if (hook) opening_menu = &style;
+        }
         result = TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON |
             TPM_WORKAREA, origin.x, origin.y, owner, anchored ? &placement : NULL);
+        if (hook) {
+            opening_menu = NULL;
+            UnhookWindowsHookEx(hook);
+        }
         PostMessageW(owner, WM_NULL, 0, 0);
     }
     DestroyMenu(menu);
+    if (style.popup) RemoveWindowSubclass(style.popup, menu_proc, 1);
     if (styled) RemovePropW(owner, menu_property);
     if (style.font) DeleteObject(style.font);
     if (style.background) DeleteObject(style.background);
     if (style.highlight) DeleteObject(style.highlight);
+    if (style.border) DeleteObject(style.border);
     return (int32_t)result - 1;
 }
 

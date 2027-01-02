@@ -1,7 +1,7 @@
 <h1 align="center">Blood VOX</h1>
 <p align="center"><strong>Offline dictation for Windows, written in Blood.</strong><br>
 English · Russian · Ukrainian</p>
-<p align="center"><a href="https://github.com/AlexeyHRDesign/Blood-VOX/releases/download/v0.3.5/VOX-Blood-D3D12-0.3.5-Windows-x64.zip"><strong>Download for Windows x64</strong></a> &nbsp; · &nbsp; v0.3.5 &nbsp; · &nbsp; 66.7 MiB &nbsp; · &nbsp; <a href="#quick-start">Quick start</a></p>
+<p align="center"><a href="https://github.com/AlexeyHRDesign/Blood-VOX/releases/download/v0.3.6/VOX-Blood-D3D12-0.3.6-Windows-x64.zip"><strong>Download for Windows x64</strong></a> &nbsp; · &nbsp; v0.3.6 &nbsp; · &nbsp; 66.7 MiB &nbsp; · &nbsp; <a href="#quick-start">Quick start</a></p>
 
 ![VOX transcribes a sentence in its built-in editor while the middle mouse button is held down.](media/quick-start.gif)
 
@@ -34,6 +34,8 @@ In Windows 11 File Explorer, press **Ctrl+L** or click the empty part of the add
 
 Close the window to keep VOX in the tray with the speech model ready. If you use a keyboard shortcut, VOX leaves the mouse alone. With the middle button, VOX checks for a text field when you switch windows or move focus. To quit, use the tray menu.
 
+To see when you can dictate, enable **Show icon in dictation-ready fields** under **Overlay**. Choose **Island position → Near cursor** with the recording overlay enabled. The round microphone expands into a live waveform while you record and shrinks back when you finish.
+
 ### Speech models
 
 [RU-IT v2](https://huggingface.co/alesha-pro/TinyASR-RU-IT) by alesha-pro is the default. It was fine-tuned for Russian speech with English technical terms. You can switch back to Telegram's original **en-ru-uk.tzf** under **Dictation → Transcription model**. Both models work offline and support Russian, English and Ukrainian.
@@ -42,7 +44,7 @@ VOX checks word timing against the recorded audio to reduce extra words during p
 
 ### Updates
 
-From 0.3.3 or 0.3.4, open **About → Check for updates**, then click **Install and restart**. VOX installs both models from one ZIP. If you used the default in 0.3.3, VOX starts with RU-IT v2. If you selected a custom model, VOX keeps your selection.
+From 0.3.3, 0.3.4 or 0.3.5, open **About → Check for updates**, then click **Install and restart**. VOX installs both models from one ZIP. If you used the default in 0.3.3, VOX starts with RU-IT v2. If you selected a custom model, VOX keeps your selection.
 
 Open **About** to check your version, contact me or visit the repository. Starting with 0.3.3, VOX checks GitHub when it starts, at most once a day. It downloads new releases in the background. A dot next to **About** means an update is ready. Click **Install and restart** when you're done dictating.
 

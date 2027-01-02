@@ -4,6 +4,7 @@ namespace vox
 fn release_meter(mut a:App) needs {Win,Com} {
  shutdown(mut a.meter_view)
  a.badge_drawn=""
+ a.motion=HudMotion {}
  a.hud_bounds=[0,0,0,0]
  if a.testing {
     Win.SetPropA(a.h,b"hud_surface\0",0)
@@ -12,6 +13,7 @@ fn release_meter(mut a:App) needs {Win,Com} {
 }
 fn hide_to_tray(mut a:App) needs {Win,Com} {
  a.reopen=false
+ a.binding=false
  a.preview=false
  Win.ShowWindow(a.h,0)
  Win.ShowWindow(a.hud,0)
@@ -28,12 +30,12 @@ fn request_open(mut a:App) needs {Win} {
  a.dirty=true
 }
 fn pump(mut a:App,c:Client)->bool needs {Win,Com,std.sys.Fs} {
+ schedule_input(mut a)
  if a.dirty {
     sync(a)
     paint(mut a)
     overlay(mut a)
  }
- schedule_input(mut a)
  schedule_model_sleep(mut a)
  let m=Msg {}
  if Win.GetMessageW(mut m,0,0,0)<=0 {return false}

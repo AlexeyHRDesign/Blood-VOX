@@ -182,7 +182,7 @@ fn complete(mut a:App,result:str,status:i32) needs {Win,Com,std.sys.Fs} {
  a.before=""
  a.selection=""
  a.draft=""
- overlay(mut a)
+ // Resolve editable focus on the next pump before drawing the idle HUD.
 }
 fn tick(mut a:App,c:Client) needs {Win,Com,std.sys.Fs} {
  poll_replies(mut a,c)

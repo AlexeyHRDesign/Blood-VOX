@@ -21,6 +21,7 @@ test "old settings keep their shortcut and default to hold" {
 }
 struct Tabler { code:i32, size:i32, mask:Vec<u8> }
 struct App {
+ motion:HudMotion=HudMotion {},
  release:ReleaseState=ReleaseState {},
  mods:Mods=Mods {}, prefs:Preferences=Preferences {}, catalog:Catalog=Catalog {},
  drag:HudDrag=HudDrag {}, rule_first:i32=0, rule_note:i32=0,

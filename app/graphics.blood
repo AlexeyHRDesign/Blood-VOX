@@ -49,24 +49,56 @@ fn tint(c:i32,i:u32)->u32 {
  0xff000000 | (mix_byte(l>>16,r>>16,i)<<16) | (mix_byte(l>>8,r>>8,i)<<8) | mix_byte(l,r,i)
 }
 fn two(n:u64)->str {if n<10 {"0$n"}else{"$n"}}
-fn meter(a:App,mut g:Canvas,t:f32,amp:f32,sec:u64) needs {Win} {
+struct HudMotion {open:bool=false, start:u64=0, from:f32=0.0}
+fn hud_progress(m:HudMotion,now:u64)->f32 {
+ let goal=if m.open {1.0f32}else{0.0f32}
+ if m.start==0 || now>=m.start+160 {return goal}
+ let rest=1.0-(now-m.start).to_f32()/160.0
+ goal+(m.from-goal)*rest*rest*rest
+}
+fn hud_transition(mut m:HudMotion,open:bool,now:u64)->f32 needs {Win} {
+ if open!=m.open {
+    let animate:[i32;1]=[0]
+    Win.SystemParametersInfoW(0x1042,0,mut animate,0)
+    m.from=hud_progress(m,now)
+    m.open=open
+    m.start=if animate[0]!=0 {now}else{0u64}
+ }
+ hud_progress(m,now)
+}
+test "cursor HUD starts round and reverses without a width jump" {
+ let opening=HudMotion {open:true,start:100}
+ assert hud_progress(opening,100)==0.0 && hud_progress(opening,260)==1.0
+ let mid=hud_progress(opening,180)
+ let closing=HudMotion {start:180,from:mid}
+ assert mid>0.5 && mid<1.0 && hud_progress(closing,180)==mid
+ assert hud_progress(closing,340)==0.0
+}
+fn meter(a:App,mut g:Canvas,t:f32,amp:f32,sec:u64,progress:f32,left:bool) needs {Win} {
  let c=a.cfg.color
- let w:i32=if a.cfg.timer==1 {326}else{269}
+ let full:i32=if a.cfg.timer==1 {326}else{269}
+ let w=60+roundi((full-60).to_f32()*progress)
+ // Keep the swap chain at full size. Only the painted capsule changes width.
+ if left {g.x+=(full-w).to_f32()}
  let alpha=(90+a.cfg.glass*3/2).to_u32()<<24
  gradient(mut g,rect(1,1,w-2,58),29.0,alpha | 0x481c2a,alpha | 0x130a13)
  ring(mut g,rect(1,1,w-2,58),29.0,0xa4ff8f99,1.3)
  let live=a.phase==1
- box(mut g,rect(13,13,34,34),17.0,if live {0xffff4157}else{0x25ffffff},0)
- icon(a,mut g,0xe720,21,21,18,if live {WHITE}else{tone(c)})
+ let mic=if left {w-60}else{0i32}
+ box(mut g,rect(mic+13,13,34,34),17.0,if live {0xffff4157}else{0x25ffffff},0)
+ icon(a,mut g,0xe720,mic+21,21,18,if live {WHITE}else{tone(c)})
+ if w==60 {return}
  for j in 0..33 {
     let i=j.to_f32()
+    let x=61.0+i*6.0
+    if x+13.0>w.to_f32() {break}
     let m=0.5+0.5*std.f32.sin(i*0.48+t)
     let n=0.5+0.5*std.f32.sin(i*1.8-t*1.4)
     let v=3.0+amp*(0.25+0.75*std.f32.sin(i/32.0*3.14159))*(0.12+0.88*m)*(0.55+0.45*n)*37.0
-    box(mut g,ui.Rect.new(61.0+i*6.0,30.0-v*0.5,3.2,v),1.6,tint(c,j.to_u32()),0)
+    box(mut g,ui.Rect.new(if left {w.to_f32()-x-3.2}else{x},30.0-v*0.5,3.2,v),1.6,tint(c,j.to_u32()),0)
  }
- if a.cfg.timer==1 {
-    txt(mut g,if a.phase==2 {"···"}else{"${two(sec/60)}:${two(sec%60)}"},rect(263,9,53,40),if a.cfg.cursor_meter {17.0}else{13.0},WHITE,true,1)
+ if a.cfg.timer==1 && w>=322 {
+    txt(mut g,if a.phase==2 {"···"}else{"${two(sec/60)}:${two(sec%60)}"},rect(if left {w-316}else{263},9,53,40),if a.cfg.cursor_meter {17.0}else{13.0},WHITE,true,1)
  }
 }
 fn cursor_origin(cursor:i32,low:i32,high:i32,extent:i32,gap:i32)->i32 {
@@ -81,21 +113,14 @@ test "cursor overlay flips and clamps on monitors with negative coordinates" {
  assert cursor_origin(-1918,-1920,0,164,16)==-1902
  assert cursor_origin(100,0,120,160,16)==0
 }
-fn cursor_badge(a:App,mut g:Canvas,caption:str,width:i32) needs {Win} {
- let alpha=(90+a.cfg.glass*3/2).to_u32()<<24
- gradient(mut g,rect(1,1,width-2,34),17.0,alpha | 0x63283a,alpha | 0x230e1a)
- ring(mut g,rect(1,1,width-2,34),17.0,0xa4ff8f99,1.1)
- ring(mut g,rect(9,5,20,26),9.0,0xfff7a2b4,1.0)
- box(mut g,rect(17,8,4,7),2.0,0xffffc3cf,0)
- mark(a,mut g,13.0,15.0,0.19)
- if caption!="" {txt(mut g,caption,rect(38,2,width-48,32),12.0,WHITE,true,0)}
-}
 fn overlay(mut a:App) needs {Win,Com} {
  let active=a.phase!=0
- let preview= !active && a.preview && Win.IsWindowVisible(a.h)!=0 && Win.IsIconic(a.h)==0
+ let preview= !active && a.preview && Win.IsWindowVisible(a.h)!=0 && Win.IsIconic(a.h)==0 &&
+    (!a.cfg.cursor_meter || a.testing || Win.GetForegroundWindow()==a.h)
  let badge= !active && !preview && a.cfg.enabled==1 && a.cfg.cursor_badge &&
     a.idle.badge_top!=0 && a.idle.badge_top==Win.GetForegroundWindow()
  if !(badge || preview || (active && a.cfg.overlay==1)) {
+    a.motion=HudMotion {}
     if a.hud_bounds[2]!=0 {Win.ShowWindow(a.hud,0);a.hud_bounds=[0,0,0,0]}
     return
  }
@@ -121,12 +146,11 @@ fn overlay(mut a:App) needs {Win,Com} {
     let dx=96u32;let dy=96u32
     if Win.GetDpiForMonitor(monitor,0,mut dx,mut dy)==0 {dpi=dx.to_i32()}
  }
- let ratio=if badge {1.0}else{(if cursor {0.5}else{1.0})*(match a.cfg.size {0=>0.82,2=>1.24,_=>1.0})}
+ let ratio=(if cursor {0.5}else{1.0})*(match a.cfg.size {0=>0.82,2=>1.24,_=>1.0})
  let k=std.num.max<i32>(dpi,96).to_f32()/96.0*ratio
- let caption=if badge && a.cfg.shortcut!=4 {hot(a)}else{""}
- let design_w=if badge {if caption=="" {38}else{std.num.clamp<i32>(48+wide(caption).len().to_i32()*8,76,280)}}else if a.cfg.timer==1 {326}else{269}
+ let design_w=if a.cfg.timer==1 {326i32}else{269i32}
  let w=std.f32.ceil(design_w.to_f32()*k).to_i32()
- let h=std.f32.ceil((if badge {36.0}else{60.0})*k).to_i32()
+ let h=std.f32.ceil(60.0*k).to_i32()
  let time=Win.GetTickCount64()
  if a.meter_view.gpu==0 {
     if time<a.hud_retry {return}
@@ -137,14 +161,18 @@ fn overlay(mut a:App) needs {Win,Com} {
     }
  }
  a.hud_last=time
- let drawn=if badge {"${a.cfg.glass}:$caption"}else{""}
- let shown=badge && a.meter_view.frames!=0 && a.badge_drawn==drawn && a.meter_view.w==w && a.meter_view.h==h
+ let gap=roundi(18.0*std.num.max<i32>(dpi,96).to_f32()/96.0)
+ let left=cursor && pt[0]+gap+w>mi[7]
+ let progress=if a.cfg.cursor_meter && a.cfg.cursor_badge && !preview {
+    hud_transition(mut a.motion,active,time)
+ }else if badge {0.0f32}else{1.0f32}
+ let drawn=if badge && progress==0.0 {"${a.cfg.glass}:${a.cfg.color}:${yes(left)}"}else{""}
+ let shown=drawn!="" && a.meter_view.frames!=0 && a.badge_drawn==drawn && a.meter_view.w==w && a.meter_view.h==h
  if !shown {
     let g=std.mem.replace(mut a.meter_view,Canvas {})
     let ok=false
     if frame(mut g,w,h,k) {
-        if badge {cursor_badge(a,mut g,caption,design_w)}
-        else {meter(a,mut g,(time%500000).to_f32()/280.0,if a.phase==1 {a.level}else if a.phase==2 {0.18}else{0.95},if active {(time-a.since)/1000}else{0})}
+        meter(a,mut g,(time%500000).to_f32()/280.0,if a.phase==1 {a.level}else if a.phase==2 {0.18}else if badge {0.0}else{0.95},if active {(time-a.since)/1000}else{0},progress,left)
         ok=present(mut g)
         if ok && a.testing {
             Win.SetPropA(a.h,b"hud_surface\0",1)
@@ -158,7 +186,6 @@ fn overlay(mut a:App) needs {Win,Com} {
     a.badge_drawn=if ok {drawn}else{""}
     if !ok {return}
  }
- let gap=roundi(18.0*std.num.max<i32>(dpi,96).to_f32()/96.0)
  let x=if cursor {cursor_origin(pt[0],mi[5],mi[7],w,gap)}
     else if a.prefs.positioned {std.num.clamp<i32>(cx-w/2,mi[5],std.num.max<i32>(mi[5],mi[7]-w))}else{(mi[5]+mi[7]-w)/2}
  let y=if cursor {cursor_origin(pt[1],mi[6],mi[8],h,gap)}
@@ -206,7 +233,7 @@ fn demo(mut a:App,page:str,out:str) needs {Win,Com,std.sys.Fs} {
  g.clip=ui.engine.NO_CLIP
  g.x=437.0
  g.y=694.0
- meter(a,mut g,1.35,1.0,if a.page==1 {4}else{0})
+ meter(a,mut g,1.35,1.0,if a.page==1 {4}else{0},1.0,false)
  if present(mut g) && Win.gpu_save(g.gpu,z(out))!=0 {
     let cue=yes(a.mods.done!="")
     let _=std.sys.write_text("${out}.txt","Blood UI Direct3D 12 warp=${Win.gpu_warp(g.gpu)} removed=${Win.gpu_removed(g.gpu)} errors=${Win.gpu_errors(g.gpu)} terms=${a.lex.all.len()} cue=$cue") ?? ()

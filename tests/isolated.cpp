@@ -75,6 +75,14 @@ int wmain(int argc,wchar_t** argv){
   auto asr=frames(L"asr_thread");
   test(asr!=0&&asr!=GetWindowThreadProcessId(h,nullptr),"TinyASR model and decoder owned by worker");
   test(!frames(L"hud_surface")&&!frames(L"gpu_hud"),"no overlay surface while idle");
+  // Model a focus notification eaten by the native popup's modal message loop.
+  click(590,128);
+  HWND menu=FindWindow(L"#32768",nullptr);
+  bool opened=menu&&IsWindowVisible(menu);
+  bool pending=opened&&SetPropW(h,L"focus_pending",(HANDLE)1);
+  PostMessage(h,WM_CANCELMODE,0,0);
+  for(int i=0;i<100&&(IsWindowVisible(menu)||frames(L"focus_pending"));++i)Sleep(15);
+  test(pending&&!IsWindowVisible(menu)&&!frames(L"focus_pending"),"lost focus notification recovers after popup");
   auto before=frames(L"gpu");
   test(before>0 && frames(L"adapter")== (software?2u:1u),"Blood UI D3D12 window submitted to DXGI");
   cout<<"D3D12 adapter "<<(frames(L"adapter")==1?"hardware":"WARP")<<endl;

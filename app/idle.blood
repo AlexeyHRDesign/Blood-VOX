@@ -18,20 +18,28 @@ fn arm_mouse(a:App,top:u64) needs {Win} {
  Win.SetPropA(a.h,b"eligible\0",top)
  if a.idle.change!=0 {let _=Win.SetEvent(a.idle.change)}
 }
+fn clear_focus_wakeup(h:u64) needs {Win} {
+ Win.KillTimer(h,7)
+ Win.SetPropA(h,b"focus_pending\0",0)
+}
 fn stop_watching(mut a:App) needs {Win} {
  Win.KillTimer(a.h,3)
  if a.idle.foreground!=0 {Win.UnhookWinEvent(a.idle.foreground);a.idle.foreground=0}
  if a.idle.focus!=0 {Win.UnhookWinEvent(a.idle.focus);a.idle.focus=0}
+ clear_focus_wakeup(a.h)
 }
 fn refresh_input(mut a:App,settle:bool) needs {Win,Com} {
  let top=Win.GetForegroundWindow()
  if !a.prefs.rules.is_empty() || a.suspended {update_binding(mut a,top)}
  if a.idle.mode==2 {
     a.top=top
-    a.forced=a.rule_mode==1
-    let input=if top!=0 && a.rule_mode!=2 && (!a.forced || a.cfg.cursor_badge) {input_target(a)}else{InputTarget {}}
+    // A forced shortcut may start without a target. The badge must still
+    // pass the normal, strict editor checks before a session is started.
+    let forced=a.rule_mode==1
+    a.forced=false
+    let input=if top!=0 && a.rule_mode!=2 && (!forced || a.cfg.cursor_badge) {input_target(a)}else{InputTarget {}}
     let writable=input.field!=0 || !input.runtime.is_empty()
-    arm_mouse(a,if a.key==4 && (a.forced || writable) {top}else{0})
+    arm_mouse(a,if a.key==4 && (forced || writable) {top}else{0})
     set_badge_target(mut a,if a.cfg.cursor_badge && writable && !a.suspended && a.key!=0 {top}else{0})
  }
  // Retry once after focus settles. Periodic checks are reserved for failed
@@ -47,6 +55,11 @@ fn set_badge_target(mut a:App,top:u64) {
  a.dirty=true
 }
 fn schedule_input(mut a:App) needs {Win,Com} {
+ // Consume the pending state even if a popup or dialog ate the message.
+ if Win.GetPropA(a.h,b"focus_pending\0")!=0 {
+    clear_focus_wakeup(a.h)
+    a.idle.refresh=true
+ }
  let ready= !a.testing && a.cfg.enabled==1 && a.engine==10 && a.phase==0 && !a.binding
  let mode=watch_mode(ready,a.key==4 || a.cfg.cursor_badge,!a.prefs.rules.is_empty() || a.suspended)
  if mode!=a.idle.mode {
