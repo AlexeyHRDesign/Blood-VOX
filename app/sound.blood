@@ -1,26 +1,29 @@
 namespace vox
 struct Sound {
  reader:u64=0, media:bool=false, recent:str="", context:str="", model:u64=0, session:u64=0, mic:u64=0, buffers:Vec<u64> = [], next:u64=0,
- fixed:str="", partial:str="", failed:bool=false, samples:u64=0
+ fixed:str="", partial:str="", failed:bool=false, samples:u64=0, levels:SpeechLevels=SpeechLevels {}
 }
-@derive(std.Json) struct Word { text:str, join:bool=false }
+@derive(std.Json) struct Word { text:str, join:bool=false, start:f32=0.0, end:f32=0.0 }
 @derive(std.Json) struct Update {
  type:str, words:Vec<Word> = [], open:Vec<Word> = [], tail:Vec<Word> = []
 }
-fn phrase(words:Vec<Word>)->str {
+fn phrase(words:[Word])->str {
  let s=""
  for word in words {if !word.join {s.push(" ")};s.push(word.text)}
  move s
 }
-fn receive(mut s:Sound,p:u64) needs {Win} {
- let raw=from_c(p)
+fn receive(mut s:Sound,raw:str) {
  if raw=="[]" {return}
  let updates=std.json.decode<Vec<Update>>(raw) catch {_=>{s.failed=true;return}}
  for u in updates {
-    if u.type=="partial" {s.partial="${phrase(u.open)}${phrase(u.tail)}"}
+    if u.type=="partial" {
+        let n=heard_words(s.levels,u.open,u.tail.is_empty())
+        let m=heard_words(s.levels,u.tail,true)
+        s.partial="${phrase(u.open[..n])}${phrase(u.tail[..m])}"
+    }
     if u.type=="commit" || u.type=="replace" {
         if u.type=="replace" {s.fixed=""}
-        s.fixed.push(phrase(u.words))
+        s.fixed.push(committed_phrase(s.levels,u.words))
         s.partial=""
     }
  }
@@ -33,6 +36,7 @@ fn begin_session(mut a:Decoder)->bool needs {Win} {
  a.sound.fixed=""
  a.sound.partial=""
  a.sound.samples=0
+ a.sound.levels=SpeechLevels {}
  a.sound.failed=false
  a.sound.recent=""
  let ctx=hints(a.lex)
@@ -43,16 +47,11 @@ fn begin_session(mut a:Decoder)->bool needs {Win} {
 fn pcm(mut a:Decoder,b:[u8]) needs {Win} {
  let n=b.len()/2
  if n==0 || a.sound.failed {return}
+ if a.sound.samples+n>1920000 {a.sound.failed=true;return}
+ let block=decode_pcm(mut a.sound.levels,b)
  a.sound.samples+=n
- if a.sound.samples>1920000 {a.sound.failed=true;return}
- let block=Vec.with_capacity<f32>(n)
- for i in 0..n {
-    let u=b[2*i].to_i32()+256*b[2*i+1].to_i32()
-    let x=(if u>=32768 {u-65536}else{u}).to_f32()/32768.0
-    block.push(x)
- }
  let raw=Win.tinyasr_session_push(a.sound.session,block,n)
- receive(mut a.sound,raw)
+ receive(mut a.sound,from_c(raw))
  let transcript="${a.sound.fixed}${a.sound.partial}"
  if transcript!=a.sound.recent {
     a.sound.recent=transcript.clone()
@@ -80,7 +79,7 @@ fn finish_session(mut a:Decoder,cancel:bool)->str needs {Win} {
  if a.sound.session==0 {return ""}
  if !cancel {
     let p=Win.tinyasr_session_finish(a.sound.session)
-    receive(mut a.sound,p)
+    receive(mut a.sound,from_c(p))
  }
  Win.tinyasr_session_free(a.sound.session)
  a.sound.session=0

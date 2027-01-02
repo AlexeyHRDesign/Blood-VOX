@@ -49,8 +49,9 @@ uint32_t vox_menu_message(uint64_t owner, uint32_t message, uint64_t param) {
             SelectObject(dc, GetStockObject(NULL_PEN));
             int inset = scaled(3, dpi);
             int radius = scaled(12, dpi);
-            RoundRect(dc, row.left + inset, row.top + 1, row.right - inset,
-                row.bottom - 1, radius, radius);
+            int vertical = scaled(2, dpi);
+            RoundRect(dc, row.left + inset, row.top + vertical, row.right - inset,
+                row.bottom - vertical, radius, radius);
         }
         if (item->itemState & ODS_CHECKED) {
             HPEN pen = CreatePen(PS_SOLID, scaled(2, dpi), style->accent);
@@ -161,7 +162,11 @@ int32_t vox_choose_menu(uint64_t owner_handle, const wchar_t *labels, uint32_t c
     }
     UINT result = 0;
     if (complete) {
-        if (anchored) origin.y += scaled(3, dpi);
+        if (anchored) {
+            int gap = scaled(6, dpi);
+            origin.y += gap;
+            InflateRect(&placement.rcExclude, 0, gap);
+        }
         SetForegroundWindow(owner);
         result = TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON |
             TPM_WORKAREA, origin.x, origin.y, owner, anchored ? &placement : NULL);

@@ -1,0 +1,133 @@
+namespace vox
+
+// TinyASR timestamps are in seconds with 10 ms precision. Keep only energy
+// per 160 samples (at most 48 KB for a two-minute session), never the audio.
+struct SpeechLevels {
+ energy:Vec<f32> = [], peak:f32=0.0, sum:f32=0.0, pending:u64=0
+}
+fn decode_pcm(mut levels:SpeechLevels,b:[u8])->Vec<f32> {
+ let n=b.len()/2
+ let block=Vec.with_capacity<f32>(n)
+ let i=0u64
+ while i<n {
+    let count=std.num.min<u64>(160-levels.pending,n-i)
+    let sum=levels.sum
+    for j in i..i+count {
+        let u=b[2*j].to_i32()+256*b[2*j+1].to_i32()
+        let x=(if u>=32768 {u-65536}else{u}).to_f32()/32768.0
+        block.push(x)
+        sum+=x*x
+    }
+    i+=count
+    levels.pending+=count
+    levels.sum=sum
+    if levels.pending==160 {
+        levels.energy.push(sum)
+        if sum>levels.peak {levels.peak=sum}
+        levels.pending=0
+        levels.sum=0.0
+    }
+ }
+ move block
+}
+fn quiet(levels:SpeechLevels,first:u64,after:u64)->bool {
+ if first>=after || after>levels.energy.len() {return false}
+ // Below -60 dBFS AND at least 40 dB below the loudest observed frame.
+ let limit=std.num.min<f32>(0.00016,levels.peak*0.0001)
+ for i in first..after {if levels.energy[i]>limit {return false}}
+ true
+}
+fn audio_tick(t:f32)->u64 {(t*100.0+0.5).to_u64()}
+fn timed_word(w:Word)->bool {!w.join && w.start>=0.0 && w.end>w.start && w.end<=120.0}
+fn silent_word(levels:SpeechLevels,w:Word)->bool {
+ if !timed_word(w) {return false}
+ let start=audio_tick(w.start)
+ let stop=audio_tick(w.end)
+ if stop<=start {return false}
+ return quiet(levels,if start>=8 {start-8}else{0u64},stop+12)
+}
+fn heard_words(levels:SpeechLevels,words:[Word],draft:bool)->u64 {
+ let n=words.len()
+ if n==0 || levels.energy.is_empty() {return n}
+ // Only examine the trailing words. Allow timing jitter around real speech.
+ // Missing frames are not silence. Never wait for future audio.
+ while n>0 && silent_word(levels,words[n-1]) {n-=1}
+ // A partial sometimes predicts a whole list on the first 80 ms of a new
+ // syllable after a pause. Suppress only the speculative last item in that
+ // draft. The next event is independent and a commit never uses this rule.
+ if draft && n>=2 {
+    let a=words[n-2]
+    let b=words[n-1]
+    if timed_word(a) && timed_word(b) && b.end*100.0<=levels.energy.len().to_f32() && a.text.ends_with(",") && b.text.ends_with(".") {
+        let t=audio_tick(a.start)
+        if t>=24 && audio_tick(a.end)==t+4 && audio_tick(b.start)==t+4 && audio_tick(b.end)==t+8 &&
+            quiet(levels,t-24,t-4) && !quiet(levels,t-4,t+8) {return n-1}
+    }
+ }
+ n
+}
+
+// A final re-decode sometimes places a duplicate just before the real onset.
+// Keep both unless the earlier token is wholly in silence and the later one
+// has audio. Do not strip repetitions based on their spelling alone.
+fn committed_phrase(levels:SpeechLevels,words:[Word])->str {
+ let n=heard_words(levels,words,false)
+ if n>=2 {
+    let a=words[n-2]
+    let b=words[n-1]
+    if timed_word(b) && b.start>=a.end && b.start-a.end<0.5 && a.text.ends_with(",") &&
+        b.text.ends_with(".") && a.text.len()==b.text.len() && a.text.len()>1 &&
+        a.text[..a.text.len()-1]==b.text[..b.text.len()-1] && silent_word(levels,a) &&
+        audio_tick(b.end)<=levels.energy.len() && !quiet(levels,audio_tick(b.start),audio_tick(b.end)) {
+        return "${phrase(words[..n-2])}${phrase(words[n-1..n])}"
+    }
+ }
+ phrase(words[..n])
+}
+
+test "PCM energy spans split buffers and keeps low-volume speech" {
+ let levels=SpeechLevels {}
+ let first=decode_pcm(mut levels,[0,128,255,127])
+ assert first.len()==2 && first[0]==-1.0 && first[1]>0.99
+ assert levels.energy.is_empty()
+ let _=decode_pcm(mut levels,Vec.filled<u8>(316,0))
+ assert levels.energy.len()==1 && !quiet(levels,0,1)
+ assert !quiet(levels,1,2)
+ let soft=SpeechLevels {energy:[0.000001f32].to_vec(),peak:0.000001}
+ assert !quiet(soft,0,1)
+}
+test "reject only unsupported words and replace drafts without waiting" {
+ let s=Sound {}
+ s.levels.energy=Vec.filled<f32>(400,0.0)
+ s.levels.peak=1.0
+ s.levels.energy[310]=1.0
+ receive(mut s,r#"[{"type":"partial","open":[{"text":"Раз","start":3.08,"end":3.12}],"tail":[{"text":"два","start":3.44,"end":3.48},{"text":"три","start":3.48,"end":3.52}]}]"#)
+ assert s.partial==" Раз"
+ receive(mut s,r#"[{"type":"commit","words":[{"text":"Раз","start":3.08,"end":3.12},{"text":"три","start":3.48,"end":3.52}]}]"#)
+ assert s.fixed==" Раз" && s.partial==""
+ s.levels.energy[350]=0.01
+ receive(mut s,r#"[{"type":"replace","words":[{"text":"три","start":3.48,"end":3.52},{"text":"три","start":3.50,"end":3.54}]}]"#)
+ assert s.fixed==" три три"
+ receive(mut s,r#"[{"type":"partial","tail":[{"text":"Live","start":3.96,"end":4.00},{"text":"!" ,"join":true}]}]"#)
+ assert s.partial==" Live!"
+}
+test "a compressed pair on a new onset is provisional only" {
+ let levels=SpeechLevels {energy:Vec.filled<f32>(160,0.0),peak:1.0}
+ levels.energy[123]=1.0
+ let pair=[Word {text:"два,",start:1.24,end:1.28},Word {text:"три.",start:1.28,end:1.32}]
+ assert heard_words(levels,pair,true)==1
+ assert heard_words(levels,pair,false)==2
+ levels.energy[112]=0.1
+ assert heard_words(levels,pair,true)==2
+}
+test "do not collapse a spoken repetition or a differently spelled word" {
+ let levels=SpeechLevels {energy:Vec.filled<f32>(1000,0.0),peak:1.0}
+ let pair=[Word {text:"три,",start:8.96,end:9.00},Word {text:"три.",start:9.28,end:9.32}]
+ levels.energy[929]=0.1
+ assert committed_phrase(levels,pair)==" три."
+ pair[0].text="два,"
+ assert committed_phrase(levels,pair)==" два, три."
+ pair[0].text="три,"
+ levels.energy[898]=0.01
+ assert committed_phrase(levels,pair)==" три, три."
+}

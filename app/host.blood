@@ -27,7 +27,7 @@ fn layout(mut a:App) needs {Win} {
  a.font=font
  let x=((r[2].to_f32()-770.0*k)*0.5).to_i32()
  let y=((r[3].to_f32()-500.0*k)*0.5).to_i32()
- Win.MoveWindow(a.edit,x+px(a,236),y+px(a,319),px(a,444),px(a,97),1)
+ Win.MoveWindow(a.edit,x+px(a,236),y+px(a,DICT_EDITOR+13),px(a,444),px(a,97),1)
  Win.MoveWindow(a.term,x+px(a,234),y+px(a,143),px(a,496),px(a,23),1)
  Win.MoveWindow(a.variants,x+px(a,234),y+px(a,225),px(a,496),px(a,23),1)
  Win.MoveWindow(a.search,x+px(a,256),y+px(a,83),px(a,155),px(a,23),1)

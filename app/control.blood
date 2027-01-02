@@ -98,7 +98,7 @@ fn pointer(mut a:App,c:Client,m:Msg) needs {Win,Com,std.sys.Fs} {
     a.binding=false
     if id==68 {Win.SetFocus(a.edit);begin(mut a,c,4)}
     else if id==134 {track(mut a.lex,y.to_i32(),true);a.dirty=true}
-    else if a.page==1 && rect(222,306,522,124).contains(x,y) {Win.SetFocus(a.edit)}
+    else if a.page==1 && editor_area().contains(x,y) {Win.SetFocus(a.edit)}
     else {Win.SetFocus(a.h)}
  }
  if m.id==0x202 {

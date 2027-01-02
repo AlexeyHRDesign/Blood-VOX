@@ -1,5 +1,11 @@
-param([Parameter(Mandatory)][string]$OldZip,[string]$Zip='VOX-Blood-D3D12-0.3.4-Windows-x64.zip')
+param([Parameter(Mandatory)][string]$OldZip,[string]$Zip)
 $ErrorActionPreference='Stop'
+if(!$Zip){
+ $current=[regex]::Match((Get-Content app/package.blood -Raw),'version:\s*"([0-9.]+)"').Groups[1].Value
+ $Zip="VOX-Blood-D3D12-$current-Windows-x64.zip"
+}
+if((Split-Path -Leaf $Zip) -notmatch '^VOX-Blood-D3D12-(\d+\.\d+\.\d+)-Windows-x64\.zip$'){throw 'Unexpected release filename'}
+$version=$Matches[1]
 if((Get-FileHash $OldZip).Hash -ne '9EBCF146F4E5E71F543AB0473545ECC610852BDB227712F1C6604B61C1B74DD7'){throw 'Expected published 0.3.3 ZIP'}
 $test=Join-Path $PWD ("build/legacy-"+[guid]::NewGuid().ToString('N'))
 Expand-Archive -LiteralPath $OldZip -DestinationPath $test
@@ -16,7 +22,7 @@ if($LASTEXITCODE){throw '0.3.3 extraction failed'}
 $model='TinyASR-RU-IT-v2.tzf'
 $pending="$dir/$model.pending"
 if(Test-Path "$stage/models/$model"){throw 'Unexpected extra model in legacy extraction'}
-$info=@{version='0.3.4';digest='sha256:'+('0'*64);size=(Get-Item $Zip).Length;status=185;checked=0}
+$info=@{version=$version;digest='sha256:'+('0'*64);size=(Get-Item $Zip).Length;status=185;checked=0}
 function Test-StagedRelease {
  $info | ConvertTo-Json -Compress | Set-Content "$dir/result.json" -Encoding utf8
  $proc=Start-Process -FilePath "$stage/VoxBlood.exe" -WorkingDirectory $stage -ArgumentList '--verify' -WindowStyle Hidden -PassThru -Wait

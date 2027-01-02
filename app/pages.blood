@@ -74,18 +74,23 @@ fn navigation(mut a:App,mut g:Canvas) needs {Win} {
  g.x=old_x
  g.y=old_y
 }
+const DICT_TOP:i32=68
+const DICT_ROW:i32=40
+const DICT_MEMORY:i32=DICT_TOP+3*DICT_ROW+36
+const DICT_EDITOR:i32=DICT_MEMORY+54+36
+fn editor_area()->ui.Rect {rect(222,DICT_EDITOR,522,124)}
 fn row(mut a:App,mut g:Canvas,id:i32,y:i32,n:i32) needs {Win} {
  let compact=a.page==1
- let height=if compact {36}else if a.page==3 {44}else{56}
+ let height=if compact {if id==98 {36}else{DICT_ROW}}else if a.page==3 {44}else{56}
  let center=y+height/2
  let tog=id==32 || id==33 || id==37 || id==98 || id==203
  if y>76 && id!=37 && id!=24 {line(mut g,238.0,y.to_f32(),728.0,y.to_f32(),0x1bffffff,1.0)}
  if a.hover==id {box(mut g,rect(226,y+3,514,height-6),11.0,0x0affffff,0)}
- if id!=34 {hit(mut a,id,rect(222,y,if id==150 {462}else{522},height))}
+ if id!=34 {hit(mut a,id,rect(222,y,if id==150 {468}else{522},height))}
  if id==60 {txt(mut g,label(a,id),rect(238,y,475,56),14.0,RED,false,0);return}
  let glyph:i32=match id {150=>0xe950,6=>0xe720,7=>0xe774,98=>0xe765,23=>0xe8c1,24=>if n==4 {0xe962}else{0xe765},_=>0}
  if glyph!=0 {icon(a,mut g,glyph,239,center-8,16,0xfff6d9de)}
- txt(mut g,label(a,id),rect(if glyph!=0 {266}else{238},y,if glyph!=0 && !tog {205}else{300},height),14.0,WHITE,false,0)
+ txt(mut g,label(a,id),rect(if glyph!=0 {266}else{238},if compact {y-1}else{y},if glyph!=0 && !tog {201}else{300},height),14.0,WHITE,false,0)
  if tog {toggle(mut g,692,center-10,n!=0)}
  else if id==34 {
     for j in 0..4 {
@@ -106,14 +111,15 @@ fn row(mut a:App,mut g:Canvas,id:i32,y:i32,n:i32) needs {Win} {
     let w=if id==200 {178}else if a.page==3 {128}else if compact {252}else{std.num.clamp<i32>((wide(t).len().to_i32()-1)*8+45,208,252)}
     let right=if id==150 {686}else{728}
     let x=728-w
-    let field=rect(x,center-16,right-x,32)
+    let half=if compact {14}else{16}
+    let field=rect(x,center-half,right-x,2*half)
     a.menu_anchors.push(Target {id,area:field})
     box(mut g,field,9.0,if a.hover==id {0xff4d3940}else{0xff3b3036},0x0cffffff)
-    txt(mut g,t,rect(x+10,center-17,right-x-40,34),13.0,WHITE,false,0)
+    txt(mut g,t,rect(x+10,center-half-1,right-x-40,2*half),13.0,WHITE,false,0)
     icon(a,mut g,0xe70d,right-25,center-5,10,DIM)
     if id==150 {
-        box(mut g,rect(694,center-16,34,32),9.0,if a.hover==151 {0xff5b3842}else{0xff3b3036},0x0cffffff)
-        txt(mut g,"+",rect(694,center-18,34,34),20.0,RED,true,1)
+        box(mut g,rect(694,center-half,34,2*half),9.0,if a.hover==151 {0xff5b3842}else{0xff3b3036},0x0cffffff)
+        txt(mut g,"+",rect(694,center-half-2,34,2*half),20.0,RED,true,1)
         hit(mut a,151,rect(690,y,44,height))
     }
  }
@@ -147,8 +153,8 @@ fn activation(mut a:App,mut g:Canvas,y:i32) needs {Win} {
  }
 }
 fn model_memory_row(mut a:App,mut g:Canvas) needs {Win} {
- let y=220
- line(mut g,238.0,220.0,728.0,220.0,0x1bffffff,1.0)
+ let y=DICT_MEMORY
+ line(mut g,238.0,y.to_f32(),728.0,y.to_f32(),0x1bffffff,1.0)
  if a.hover==393 {box(mut g,rect(226,y+2,514,50),10.0,0x0affffff,0)}
  hit(mut a,393,rect(222,y,522,54))
  let title=label(a,195)
@@ -158,28 +164,29 @@ fn model_memory_row(mut a:App,mut g:Canvas) needs {Win} {
  let detail=label(a,198)
  let info=if ram==0 {detail}else{"${label(a,199)} $ram MiB · $detail"}
  txt(mut g,info,rect(238,y+35,476,15),11.0,DIM,false,0)
- toggle(mut g,692,y+14,a.cfg.keep_model)
+ toggle(mut g,692,y+17,a.cfg.keep_model)
 }
 fn dictation(mut a:App,mut g:Canvas) needs {Win} {
- txt(mut g,label(a,9),rect(220,274,212,29),15.0,WHITE,true,0)
- txt(mut g,hot(a),rect(434,274,226,29),13.0,DIM,false,2)
+ let y=DICT_EDITOR
+ txt(mut g,label(a,9),rect(220,y-32,212,29),15.0,WHITE,true,0)
+ txt(mut g,hot(a),rect(434,y-32,226,29),13.0,DIM,false,2)
  for j in 0..2 {
     let i=j.to_i32()
-    let area=rect(670+36*i,274,32,29)
+    let area=rect(670+36*i,y-32,32,29)
     if a.hover==58+i {box(mut g,area,8.0,0x18ffffff,0)}
-    icon(a,mut g,if i==0 {0xe8c8}else{0xe74d},679+36*i,281,15,DIM)
+    icon(a,mut g,if i==0 {0xe8c8}else{0xe74d},679+36*i,y-25,15,DIM)
     hit(mut a,58+i,area)
  }
  let focused=Win.GetFocus()==a.edit || a.demo
- box(mut g,rect(222,306,522,124),14.0,WELL,if focused {0xbeff4258}else{0x42ffffff})
- if a.demo {txt(mut g,"Let’s move the design review to Thursday morning.",rect(236,316,445,32),15.0,WHITE,false,0)}
- else if Win.GetWindowTextLengthW(a.edit)==0 && !focused {txt(mut g,label(a,if a.cfg.toggle_shortcut {131}else{14}),rect(236,315,439,47),14.0,DIM,false,3)}
- box(mut g,rect(693,379,37,37),19.0,if a.phase==1 {0xffff4157}else if a.hover==68 {0xffff7180}else{0xffed2948},0)
- icon(a,mut g,0xe720,703,389,17,WHITE)
- hit(mut a,68,rect(689,374,46,46))
- txt(mut g,label(a,a.status),rect(223,436,368,46),12.0,DIM,false,3)
- txt(mut g,label(a,75),rect(594,439,151,39),13.0,RED,false,2)
- hit(mut a,75,rect(593,440,152,38))
+ box(mut g,editor_area(),14.0,WELL,if focused {0xbeff4258}else{0x42ffffff})
+ if a.demo {txt(mut g,"Let’s move the design review to Thursday morning.",rect(236,y+10,445,32),15.0,WHITE,false,0)}
+ else if Win.GetWindowTextLengthW(a.edit)==0 && !focused {txt(mut g,label(a,if a.cfg.toggle_shortcut {131}else{14}),rect(236,y+9,439,47),14.0,DIM,false,3)}
+ box(mut g,rect(693,y+73,37,37),19.0,if a.phase==1 {0xffff4157}else if a.hover==68 {0xffff7180}else{0xffed2948},0)
+ icon(a,mut g,0xe720,703,y+83,17,WHITE)
+ hit(mut a,68,rect(689,y+68,46,46))
+ txt(mut g,label(a,a.status),rect(223,440,368,46),12.0,DIM,false,3)
+ txt(mut g,label(a,75),rect(594,443,151,39),13.0,RED,false,2)
+ hit(mut a,75,rect(593,444,152,38))
 }
 fn scene(mut a:App,mut g:Canvas) needs {Win} {
  a.hits.clear()
@@ -195,12 +202,13 @@ fn scene(mut a:App,mut g:Canvas) needs {Win} {
  else if a.page==138 {mods_page(mut a,mut g)}
  else if a.page==163 {applications_page(mut a,mut g)}
  else{
-    box(mut g,rect(222,76,522,if a.page==3 {308}else if a.page==2 {112}else{198}),14.0,0xff272125,0x10ffffff)
+    let settings=if a.page==1 {rect(222,DICT_TOP,522,DICT_MEMORY+54-DICT_TOP)}else{rect(222,76,522,if a.page==3 {308}else{112})}
+    box(mut g,settings,14.0,0xff272125,0x10ffffff)
     if a.page==1 {
-        row(mut a,mut g,6,76,s.device)
-        row(mut a,mut g,150,112,0)
-        row(mut a,mut g,7,148,71+s.speech)
-        row(mut a,mut g,98,184,s.live)
+        row(mut a,mut g,6,DICT_TOP,s.device)
+        row(mut a,mut g,150,DICT_TOP+DICT_ROW,0)
+        row(mut a,mut g,7,DICT_TOP+2*DICT_ROW,71+s.speech)
+        row(mut a,mut g,98,DICT_TOP+3*DICT_ROW,s.live)
         model_memory_row(mut a,mut g)
         dictation(mut a,mut g)
     }else if a.page==2 {
