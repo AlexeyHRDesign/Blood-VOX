@@ -120,14 +120,14 @@ fn rules_action(mut a:App,id:i32) needs {Win,std.sys.Fs} {
     let names=running_apps()
     if names.is_empty() {a.rule_note=172;return}
     let items:Vec<str> = []
-    for s in names {items.push(s.replace("&","&&"))}
-    let i=choose(a.h,items,-1)
+    for s in names {items.push(s.clone())}
+    let i=choose(a,items,-1,0)
     if i<0 {return}
     name=names[i.to_u64()].clone()
  }else if id==431 {name=exe_name(dialog(a.h,4))}
  if name=="" {return}
  let i=rule_index(a.prefs.rules,name)
  let current=if i<0 {-1}else{a.prefs.rules[i.to_u64()].mode-1}
- let choice=choose(a.h,[label(a,166),label(a,167)].to_vec(),current)
+ let choice=choose(a,[label(a,166),label(a,167)].to_vec(),current,0)
  if choice>=0 {save_rule(mut a,name,choice+1)}
 }

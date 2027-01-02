@@ -1,5 +1,7 @@
 namespace callbacks
 extern service Win {
+    fn menu_message(h:u64,m:u32,lp:u64)->u32 = "vox_menu_message"
+    fn client_frame(h:u64,wp:u64,lp:u64)->u32 = "vox_client_frame"
     fn FindWindowA(@ptr name:[u8],title:u64)->u64 = "FindWindowA"
     fn SetPropA(h:u64,@ptr name:[u8],v:u64) = "SetPropA"
     fn DefWindowProcW(p0: u64, p1: u32, p2: u64, p3: u64) -> u64 = "DefWindowProcW"
@@ -23,6 +25,8 @@ extern service Win {
 
 @c_fn("vox_proc")
 pub fn proc(h:u64, msg:u32, wp:u64, lp:u64) -> u64 needs {Win} {
+    if msg==0x83 && Win.client_frame(h,wp,lp)!=0 {return 0}
+    if (msg==0x2b || msg==0x2c) && Win.menu_message(h,msg,lp)!=0 {return 1}
     if msg == 0x8005 {
         if Win.GetPropA(h,b"test\0")==0 { return 0 }
         return match wp {
@@ -39,6 +43,10 @@ pub fn proc(h:u64, msg:u32, wp:u64, lp:u64) -> u64 needs {Win} {
             11 => Win.GetPropA(h,b"groups\0")
             _ => 0
         }
+    }
+    if msg>=0xc000 && msg.to_u64()==Win.GetPropA(h,b"taskbar_created\0") {
+        Win.PostMessageW(h,msg,0,0)
+        return 0
     }
     if msg == 0x14 { return 1 }
     if msg == 0x133 || msg == 0x138 {
@@ -58,7 +66,7 @@ pub fn proc(h:u64, msg:u32, wp:u64, lp:u64) -> u64 needs {Win} {
             let y = p[1].to_f32()/k
             let dx = x - (r[2].to_f32()/k - 770.0)*0.5
             let dy = y - (r[3].to_f32()/k - 500.0)*0.5
-            if dy<70.0 && !(x>=20.0 && x<92.0 && y>=16.0 && y<40.0) && !(dx>=598.0 && dx<748.0 && dy>=16.0 && dy<58.0) { return 2 }
+            if dy<70.0 && !(x>=20.0 && x<68.0 && y>=16.0 && y<40.0) && !(dx>=598.0 && dx<748.0 && dy>=16.0 && dy<58.0) { return 2 }
         }
         return 1
     }

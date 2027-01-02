@@ -3,16 +3,25 @@ fn clear_fields(a:App) needs {Win} {
  Win.SetWindowTextW(a.term,[0])
  Win.SetWindowTextW(a.variants,[0])
 }
-fn choose(h:u64,items:Vec<str>,sel:i32)->i32 needs {Win} {
- let menu=Win.CreatePopupMenu()
- for i in 0..items.len() {Win.AppendMenuW(menu,if sel==i.to_i32() {8}else{0},i+1,wide(items[i]))}
- let p:[i32;2]=[0,0]
- Win.GetCursorPos(mut p)
- Win.SetForegroundWindow(h)
- let id=Win.TrackPopupMenu(menu,384,p[0],p[1],0,h,0)-1
- Win.PostMessageW(h,0,0,0)
- Win.DestroyMenu(menu)
- id
+fn choose(a:App,items:Vec<str>,sel:i32,anchor_id:i32)->i32 needs {Win} {
+ let names:Vec<u16>=[]
+ for item in items {
+    let units=wide(item)
+    for unit in units {names.push(unit)}
+ }
+ let anchor:[i32;4]=[0,0,0,0]
+ for target in a.menu_anchors {
+    if target.id==anchor_id {
+        let r=target.area
+        let x=a.ox.to_f32()
+        let y=a.oy.to_f32()
+        anchor=[roundi((x+r.x)*a.scale),roundi((y+r.y)*a.scale),
+            roundi((x+r.right())*a.scale),roundi((y+r.bottom())*a.scale)]
+        break
+    }
+ }
+ let colors=[themed(a.mods.colors,0xff272125),0xff4d3940,WHITE,themed(a.mods.colors,RED)]
+ Win.choose_menu(a.h,names,items.len().to_u32(),sel,anchor,colors)
 }
 fn dialog(h:u64,kind:i32)->str needs {Win} {
  let buf=Vec.filled<u16>(32768,0)
@@ -89,7 +98,7 @@ fn edit_dict(mut a:App,id:i32) needs {Win,std.sys.Fs} {
         if !g.enabled {name.push(" (${label(a,119)})")}
         labels.push(move name)
     }
-    let at=choose(a.h,labels,-1)
+    let at=choose(a,labels,-1,0)
     if at>=0 {
         if a.lex.mode==0 {
             let key=if at==0 {""}else{a.lex.user.categories[(at-1).to_u64()].id.clone()}

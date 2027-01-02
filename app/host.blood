@@ -9,9 +9,11 @@ fn layout(mut a:App) needs {Win} {
  a.ox=roundi((r[2].to_f32()/k-770.0)*0.5)
  a.oy=roundi((r[3].to_f32()/k-500.0)*0.5)
  Win.SetWindowPos(a.panel,1,0,0,r[2],r[3],16)
- let radius=px(a,38)
- let shape=if Win.IsZoomed(a.h)!=0 {0u64}else{Win.CreateRoundRectRgn(0,0,r[2]+1,r[3]+1,radius,radius)}
- Win.SetWindowRgn(a.h,shape,0)
+ if !a.native_corners {
+    let radius=px(a,38)
+    let shape=if Win.IsZoomed(a.h)!=0 {0u64}else{Win.CreateRoundRectRgn(0,0,r[2]+1,r[3]+1,radius,radius)}
+    Win.SetWindowRgn(a.h,shape,0)
+ }
  let font=Win.CreateFontW(0-px(a,15),0,0,0,400,0,0,0,1,0,0,5,0,wide("Segoe UI"))
  for h in [a.edit,a.term,a.variants,a.search] {let _=Win.SendMessageW(h,48,font,1)}
  if a.rich {
@@ -47,6 +49,7 @@ fn sync(a:App) needs {Win} {
     Win.SetPropA(a.h,b"custom_center\0",yes(a.prefs.positioned).to_u64())
     Win.SetPropA(a.h,b"mods_on\0",yes(a.prefs.enabled && !a.safe).to_u64())
     Win.SetPropA(a.h,b"model_custom\0",yes(a.active_model!="").to_u64())
+    Win.SetPropA(a.h,b"model_original\0",yes(a.active_model==ORIGINAL_TZF).to_u64())
     Win.SetPropA(a.h,b"mod_count\0",a.catalog.files.len())
     Win.SetPropA(a.h,b"mod_disabled\0",a.prefs.disabled.len())
     Win.SetPropA(a.h,b"mod_accent\0",a.mods.colors.accent.to_u64())
@@ -73,8 +76,29 @@ fn tray(mut a:App,remove:bool) needs {Win} {
  Win.copy64(p,[976,a.h,pair(1,7),0x8002,a.ico],40)
  let tip=wide("Blood VOX · ${label(a,if a.cfg.enabled==0 {57}else{a.engine})}")
  Win.copyWide(p+40,tip,std.num.min<u64>(tip.len()*2,254))
- let op:u32=if remove {2}else if a.tray {1}else{0}
- a.tray=Win.Shell_NotifyIconW(op,mut data)!=0
+ if remove {
+    let _=Win.Shell_NotifyIconW(2,mut data)
+    a.tray=false
+    return
+ }
+ if a.tray && Win.Shell_NotifyIconW(1,mut data)!=0 {return}
+ a.tray=Win.Shell_NotifyIconW(0,mut data)!=0
+}
+fn recover_tray(mut a:App) needs {Win} {
+ tray(mut a,false)
+ if a.testing || a.tray || a.tray_retries>0 {return}
+ // Explorer can broadcast before it is ready to accept icons at sign-in.
+ a.tray_retries=15
+ if Win.SetTimer(a.h,2,1000,0)==0 {
+    a.tray_retries=0
+    if Win.IsWindowVisible(a.h)==0 {request_open(mut a)}
+ }
+}
+fn close_splash(mut a:App) needs {Win} {
+ if a.splash==0 {return}
+ Win.KillTimer(a.h,5)
+ Win.DestroyWindow(a.splash)
+ a.splash=0
 }
 fn restore(a:App) needs {Win} {
  Win.ShowWindow(a.h,if Win.IsIconic(a.h)!=0 {9}else{5})
@@ -90,6 +114,7 @@ fn bind(mut a:App,k:i32)->bool needs {Win} {
     return false
  }
  a.key=k
+ a.idle.refresh=true
  true
 }
 fn window_class(testing:bool)->str {
@@ -120,8 +145,8 @@ fn open_window(mut a:App,proc:u64,brush_handle:u64)->bool needs {Win} {
  Win.SetPropA(a.h,b"brush\0",brush_handle)
  let dark=1i32
  let border=0i32-2
- let _=Win.DwmSetWindowAttribute(a.h,33,mut dark,4)
- let _=Win.DwmSetWindowAttribute(a.h,34,mut border,4)
+ a.native_corners=Win.native_corners(a.h)!=0
+ if !a.native_corners {let _=Win.DwmSetWindowAttribute(a.h,34,mut border,4)}
  let _=Win.DwmSetWindowAttribute(a.h,20,mut dark,4)
  // Keep the GPU surface below the native editors. The static control lets the parent hit-test.
  a.panel=Win.CreateWindowExW(0x00200020,wide("STATIC"),[0],0x5c000000,0,0,width,height,a.h,100,instance,0)

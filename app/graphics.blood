@@ -66,32 +66,67 @@ fn meter(a:App,mut g:Canvas,t:f32,amp:f32,sec:u64) needs {Win} {
     box(mut g,ui.Rect.new(61.0+i*6.0,30.0-v*0.5,3.2,v),1.6,tint(c,j.to_u32()),0)
  }
  if a.cfg.timer==1 {
-    txt(mut g,if a.phase==2 {"···"}else{"${two(sec/60)}:${two(sec%60)}"},rect(263,9,53,40),13.0,WHITE,true,1)
+    txt(mut g,if a.phase==2 {"···"}else{"${two(sec/60)}:${two(sec%60)}"},rect(263,9,53,40),if a.cfg.cursor_meter {17.0}else{13.0},WHITE,true,1)
  }
 }
+fn cursor_origin(cursor:i32,low:i32,high:i32,extent:i32,gap:i32)->i32 {
+ let after=cursor+gap
+ let pos=if after+extent<=high {after}else{cursor-gap-extent}
+ std.num.clamp<i32>(pos,low,std.num.max<i32>(low,high-extent))
+}
+test "cursor overlay flips and clamps on monitors with negative coordinates" {
+ assert cursor_origin(-1000,-1920,0,164,16)==-984
+ assert cursor_origin(-20,-1920,0,164,16)==-200
+ assert cursor_origin(1078,0,1080,30,16)==1032
+ assert cursor_origin(-1918,-1920,0,164,16)==-1902
+ assert cursor_origin(100,0,120,160,16)==0
+}
+fn cursor_badge(a:App,mut g:Canvas,caption:str,width:i32) needs {Win} {
+ let alpha=(90+a.cfg.glass*3/2).to_u32()<<24
+ gradient(mut g,rect(1,1,width-2,34),17.0,alpha | 0x63283a,alpha | 0x230e1a)
+ ring(mut g,rect(1,1,width-2,34),17.0,0xa4ff8f99,1.1)
+ ring(mut g,rect(9,5,20,26),9.0,0xfff7a2b4,1.0)
+ box(mut g,rect(17,8,4,7),2.0,0xffffc3cf,0)
+ mark(a,mut g,13.0,15.0,0.19)
+ if caption!="" {txt(mut g,caption,rect(38,2,width-48,32),12.0,WHITE,true,0)}
+}
 fn overlay(mut a:App) needs {Win,Com} {
- if !(if a.phase!=0 {a.cfg.overlay==1}else{a.preview && Win.IsWindowVisible(a.h)!=0 && Win.IsIconic(a.h)==0}) {Win.ShowWindow(a.hud,0);return}
- let movable=a.phase==0 && a.preview && a.page==3
+ let active=a.phase!=0
+ let preview= !active && a.preview && Win.IsWindowVisible(a.h)!=0 && Win.IsIconic(a.h)==0
+ let badge= !active && !preview && a.cfg.enabled==1 && a.cfg.cursor_badge &&
+    a.idle.badge_top!=0 && a.idle.badge_top==Win.GetForegroundWindow()
+ if !(badge || preview || (active && a.cfg.overlay==1)) {
+    if a.hud_bounds[2]!=0 {Win.ShowWindow(a.hud,0);a.hud_bounds=[0,0,0,0]}
+    return
+ }
+ let cursor=badge || a.cfg.cursor_meter
+ let movable=preview && a.page==3 && !cursor
  if movable!=a.drag.movable {
     a.drag.movable=movable
     Win.SetPropA(a.hud,b"move_preview\0",yes(movable).to_u64())
     let _=Win.SetWindowLongPtrW(a.hud,-20,if movable {0x08200088}else{0x082000a8})
  }
- let target=if a.phase!=0 && a.top!=0 {a.top}else{a.h}
+ let target=if active && a.top!=0 {a.top}else{a.h}
  let mi=Vec.filled<i32>(10,0)
  mi[0]=40
+ let pt:[i32;2]=[0,0]
+ if cursor {Win.GetCursorPos(mut pt)}
  let cx=std.num.clamp<i32>(a.prefs.center_x,-1000000,1000000)
  let cy=std.num.clamp<i32>(a.prefs.center_y,-1000000,1000000)
- let monitor=if a.prefs.positioned {Win.MonitorFromRect([cx,cy,cx+1,cy+1],2)}else{Win.MonitorFromWindow(target,2)}
+ let monitor=if cursor {Win.MonitorFromRect([pt[0],pt[1],pt[0]+1,pt[1]+1],2)}
+    else if a.prefs.positioned {Win.MonitorFromRect([cx,cy,cx+1,cy+1],2)}else{Win.MonitorFromWindow(target,2)}
  if Win.GetMonitorInfoW(monitor,mut mi)==0 {return}
  let dpi=Win.GetDpiForWindow(target)
- if a.prefs.positioned {
+ if cursor || a.prefs.positioned {
     let dx=96u32;let dy=96u32
     if Win.GetDpiForMonitor(monitor,0,mut dx,mut dy)==0 {dpi=dx.to_i32()}
  }
- let k=dpi.to_f32()/96.0*(match a.cfg.size {0=>0.82,2=>1.24,_=>1.0})
- let w=std.f32.ceil((if a.cfg.timer==1 {326.0}else{269.0})*k).to_i32()
- let h=std.f32.ceil(60.0*k).to_i32()
+ let ratio=if badge {1.0}else{(if cursor {0.5}else{1.0})*(match a.cfg.size {0=>0.82,2=>1.24,_=>1.0})}
+ let k=std.num.max<i32>(dpi,96).to_f32()/96.0*ratio
+ let caption=if badge && a.cfg.shortcut!=4 {hot(a)}else{""}
+ let design_w=if badge {if caption=="" {38}else{std.num.clamp<i32>(48+wide(caption).len().to_i32()*8,76,280)}}else if a.cfg.timer==1 {326}else{269}
+ let w=std.f32.ceil(design_w.to_f32()*k).to_i32()
+ let h=std.f32.ceil((if badge {36.0}else{60.0})*k).to_i32()
  let time=Win.GetTickCount64()
  if a.meter_view.gpu==0 {
     if time<a.hud_retry {return}
@@ -102,15 +137,16 @@ fn overlay(mut a:App) needs {Win,Com} {
     }
  }
  a.hud_last=time
- let g=std.mem.replace(mut a.meter_view,Canvas {})
- if frame(mut g,w,h,k) {
-    let now=Win.GetTickCount64()
-    meter(a,mut g,(now%500000).to_f32()/280.0,if a.phase==1 {a.level}else if a.phase==2 {0.18}else{0.95},if a.phase==0 {0}else{(now-a.since)/1000})
-    if present(mut g) {
-        let x=if a.prefs.positioned {std.num.clamp<i32>(cx-w/2,mi[5],std.num.max<i32>(mi[5],mi[7]-w))}else{(mi[5]+mi[7]-w)/2}
-        let y=if a.prefs.positioned {std.num.clamp<i32>(cy-h/2,mi[6],std.num.max<i32>(mi[6],mi[8]-h))}else{mi[8]-h-(30.0*k).to_i32()}
-        Win.SetWindowPos(a.hud,std.u64.MAX,x,y,w,h,80)
-        if a.testing {
+ let drawn=if badge {"${a.cfg.glass}:$caption"}else{""}
+ let shown=badge && a.meter_view.frames!=0 && a.badge_drawn==drawn && a.meter_view.w==w && a.meter_view.h==h
+ if !shown {
+    let g=std.mem.replace(mut a.meter_view,Canvas {})
+    let ok=false
+    if frame(mut g,w,h,k) {
+        if badge {cursor_badge(a,mut g,caption,design_w)}
+        else {meter(a,mut g,(time%500000).to_f32()/280.0,if a.phase==1 {a.level}else if a.phase==2 {0.18}else{0.95},if active {(time-a.since)/1000}else{0})}
+        ok=present(mut g)
+        if ok && a.testing {
             Win.SetPropA(a.h,b"hud_surface\0",1)
             Win.SetPropA(a.h,b"hud_adapter\0",1+Win.gpu_warp(g.gpu).to_u64())
             a.hud_frames+=1
@@ -118,8 +154,17 @@ fn overlay(mut a:App) needs {Win,Com} {
             if a.snapshots && a.hud_frames==1 {let _=Win.gpu_save(g.gpu,z("${a.root}../build/live-hud.png"))}
         }
     }
+    a.meter_view=move g
+    a.badge_drawn=if ok {drawn}else{""}
+    if !ok {return}
  }
- a.meter_view=move g
+ let gap=roundi(18.0*std.num.max<i32>(dpi,96).to_f32()/96.0)
+ let x=if cursor {cursor_origin(pt[0],mi[5],mi[7],w,gap)}
+    else if a.prefs.positioned {std.num.clamp<i32>(cx-w/2,mi[5],std.num.max<i32>(mi[5],mi[7]-w))}else{(mi[5]+mi[7]-w)/2}
+ let y=if cursor {cursor_origin(pt[1],mi[6],mi[8],h,gap)}
+    else if a.prefs.positioned {std.num.clamp<i32>(cy-h/2,mi[6],std.num.max<i32>(mi[6],mi[8]-h))}else{mi[8]-h-(30.0*k).to_i32()}
+ let bounds:[i32;4]=[x,y,w,h]
+ if bounds!=a.hud_bounds && Win.SetWindowPos(a.hud,std.u64.MAX,x,y,w,h,80)!=0 {a.hud_bounds=bounds}
 }
 fn demo(mut a:App,page:str,out:str) needs {Win,Com,std.sys.Fs} {
  a.demo=true

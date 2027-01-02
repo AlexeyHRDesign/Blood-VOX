@@ -31,6 +31,6 @@ foreach($dep in $deps){
 foreach($old in Get-ChildItem "$dir\app" -Filter '*.blood'){
  if(!(Test-Path -LiteralPath "app\$($old.Name)")){throw "Stale staged module $($old.Name) in $dir"}
 }
-Copy-Item app\*.blood,app\exports.c,app\lib -Destination "$dir\app" -Force -Recurse
+Copy-Item app\*.blood,app\exports.c,app\splash.c,app\chrome.c,app\lib -Destination "$dir\app" -Force -Recurse
 (Get-Content app\package.blood -Raw).Replace(', source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"]',', allow_ffi: true').Replace('toolchain: "0.0.28"','')|Set-Content "$dir\app\package.blood" -Encoding utf8
 Copy-Item tools\LICENSE "$dir\LICENSE"

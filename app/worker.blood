@@ -12,13 +12,15 @@ struct Client {
  requests:std.sync.Channel<Request>, replies:std.sync.Channel<Reply>, current:Atomic<u64>
 }
 struct Decoder {
- root:str, language:str="ru", sound:Sound=Sound {}, lex:Lex=Lex {}
+ root:str, model_path:str="", language:str="ru", sound:Sound=Sound {}, lex:Lex=Lex {}
 }
 const START:i32=1
 const AUDIO:i32=2
 const FINISH:i32=3
 const CANCEL:i32=4
 const SWITCH_MODEL:i32=5
+const SLEEP_MODEL:i32=6
+const WAKE_MODEL:i32=7
 
 fn notify(c:Client,h:u64,move reply:Reply) needs {Win} {
  let _=c.replies.try_send(move reply)
@@ -43,9 +45,25 @@ fn recognize(c:Client,h:u64,root:str,selected:str) needs {Win,Com} {
  loop {
     let job=c.requests.recv() catch {_=>{break}}
     let id=job.generation
+    if job.kind==SLEEP_MODEL {
+        if c.current.load(.Acquire)==0 && d.sound.session==0 && d.sound.model!=0 {
+            Win.tinyasr_free(d.sound.model)
+            d.sound.model=0
+            report_model_residency(d,h)
+            Win.PostMessageW(h,0x8060,0,0)
+        }
+        continue
+    }
+    if job.kind==WAKE_MODEL {
+        wake_model(mut d)
+        report_model_residency(d,h)
+        Win.PostMessageW(h,0x8060,0,0)
+        continue
+    }
     if job.kind==SWITCH_MODEL {
         discard_session(mut d)
         generation=0
+        wake_model(mut d)
         change_model(mut d,c,h,job.file,true)
         continue
     }
@@ -64,7 +82,9 @@ fn recognize(c:Client,h:u64,root:str,selected:str) needs {Win,Com} {
         d.lex.user=move job.user
         d.lex.defaults=move job.defaults
         refresh(mut d.lex)
-        if !begin_session(mut d) {
+        wake_model(mut d)
+        report_model_residency(d,h)
+        if !active(c,id) || d.sound.model==0 || !begin_session(mut d) {
             notify(c,h,Reply {generation:id,status:50})
             generation=0
         }
@@ -95,6 +115,28 @@ fn recognize(c:Client,h:u64,root:str,selected:str) needs {Win,Com} {
     generation=0
  }
 }
+fn report_model_residency(d:Decoder,h:u64) needs {Win} {
+ if Win.GetPropA(h,b"test\0")!=0 {Win.SetPropA(h,b"model_resident\0",yes(d.sound.model!=0).to_u64())}
+}
+fn wake_model(mut d:Decoder) needs {Win} {
+ if d.sound.model==0 {
+    let languages:Vec<str>=[]
+    d.sound.model=usable_model(d.root,d.model_path,mut languages)
+ }
+}
+fn queue_model_sleep(mut a:App,c:Client) needs {Win} {
+ if a.model_idle && a.phase==0 && !a.cfg.keep_model && enqueue(c,Request {kind:SLEEP_MODEL,generation:0}) {
+    Win.KillTimer(a.h,6)
+ }
+}
+fn schedule_model_sleep(mut a:App) needs {Win} {
+ let idle= !a.cfg.keep_model && a.phase==0 && a.engine==10
+ if idle==a.model_idle {return}
+ a.model_idle=idle
+ if idle {
+    let _=Win.SetTimer(a.h,6,30000,0)
+ }else{Win.KillTimer(a.h,6)}
+}
 fn enqueue(c:Client,move job:Request)->bool {
  match c.requests.try_send(move job) {
     .Ok(_)=>true
@@ -114,7 +156,7 @@ fn poll_replies(mut a:App,c:Client) needs {Win,Com,std.sys.Fs} {
     if reply.generation==0 {
         model_ready(mut a,reply)
         if a.testing {Win.SetPropA(a.h,b"asr_thread\0",reply.thread.to_u64())}
-        tray(mut a,false)
+        recover_tray(mut a)
         a.dirty=true
         continue
     }

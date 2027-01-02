@@ -128,9 +128,11 @@ fn begin(mut a:App,c:Client,source:i32) needs {Win,Com,std.sys.Fs} {
  }
  if !a.testing && source!=3 {
     let id=a.cfg.device
-    let m=devices()
-    if id>0 && (id.to_u64()>m.len() || m[id.to_u64()-1]!=a.device_name) {
-        invalidate(mut a,c);a.status=64;return
+    if id>0 {
+        let m=devices()
+        if id.to_u64()>m.len() || m[id.to_u64()-1]!=a.device_name {
+            invalidate(mut a,c);a.status=64;return
+        }
     }
     if !mic_start(mut a.sound,id) {mic_stop(mut a,c,true);invalidate(mut a,c);a.status=18;return}
  }
@@ -185,7 +187,7 @@ fn complete(mut a:App,result:str,status:i32) needs {Win,Com,std.sys.Fs} {
 fn tick(mut a:App,c:Client) needs {Win,Com,std.sys.Fs} {
  poll_replies(mut a,c)
  if a.phase==2 {stop(mut a,c,false);overlay(mut a);return}
- if a.meter_view.gpu!=0 && a.phase==0 && (!a.preview || Win.IsWindowVisible(a.h)==0 || Win.IsIconic(a.h)!=0) && Win.GetTickCount64()-a.hud_last>1800 {
+ if a.meter_view.gpu!=0 && a.phase==0 && a.idle.badge_top==0 && (!a.preview || Win.IsWindowVisible(a.h)==0 || Win.IsIconic(a.h)!=0) && Win.GetTickCount64()-a.hud_last>1800 {
     release_meter(mut a)
  }
  if a.phase==1 {
@@ -222,5 +224,5 @@ fn tick(mut a:App,c:Client) needs {Win,Com,std.sys.Fs} {
         }
     }
  }
- if a.phase!=0 || a.preview {overlay(mut a)}
+ if a.phase!=0 || a.preview || a.idle.badge_top!=0 {overlay(mut a)}
 }

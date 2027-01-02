@@ -3,6 +3,8 @@ namespace vox
 // The settings and meter surfaces own independent references to Blood UI devices.
 fn release_meter(mut a:App) needs {Win,Com} {
  shutdown(mut a.meter_view)
+ a.badge_drawn=""
+ a.hud_bounds=[0,0,0,0]
  if a.testing {
     Win.SetPropA(a.h,b"hud_surface\0",0)
     Win.SetPropA(a.h,b"hud_adapter\0",0)
@@ -32,6 +34,7 @@ fn pump(mut a:App,c:Client)->bool needs {Win,Com,std.sys.Fs} {
     overlay(mut a)
  }
  schedule_input(mut a)
+ schedule_model_sleep(mut a)
  let m=Msg {}
  if Win.GetMessageW(mut m,0,0,0)<=0 {return false}
  handle(mut a,c,m)

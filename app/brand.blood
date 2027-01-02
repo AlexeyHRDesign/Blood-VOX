@@ -7,8 +7,18 @@ fn stamp(root:str)->bool needs {Win,std.sys.Fs} {
  let path="${root}VoxBlood.exe"
  let ico=read("${root}assets/vox.ico")
  if ico.len()<118 || ico[4]!=7 {return false}
+ // RC writes a null header followed by the VERSIONINFO resource record.
+ let res=read("${root}assets/version.res")
+ if res.len()<64 || uint(res,0)!=0 || uint(res,4)!=32 || uint(res,40)!=0x0010ffff || uint(res,44)!=0x0001ffff {return false}
+ let offset=32+uint(res,36).to_u64()
+ let size=uint(res,32)
+ if offset<64 || size==0 || offset+size.to_u64()>res.len() {return false}
  let out=Win.BeginUpdateResourceW(wide(path),0)
  if out==0 {return false}
+ if Win.UpdateResourceW(out,16,1,1033,res[offset..offset+size.to_u64()],size)==0 {
+    let _=Win.EndUpdateResourceW(out,1)
+    return false
+ }
  let id=101u64
  for file in ["mark.rgba","icons.bin","terms.tsv","version.txt"] {
     let data=read("${root}assets/$file")
@@ -79,6 +89,7 @@ fn verify(mut a:App)->str needs {Win,std.sys.Fs} {
  if prefs.rules.len()!=1 || prefs.rules[0].mode!=2 || exe_name("not-an-exe.txt")!="" {return "app rules"}
  let _=put_rule(mut prefs,"EDITOR.exe",0)
  if !prefs.rules.is_empty(){return "app rule removal"}
+ if !verify_update_models(a.root,a.release.version) {return "invalid model package"}
  "OK 220 terms $count aliases"
 }
 test "legacy personal entries and modern switches" {

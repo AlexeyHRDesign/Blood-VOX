@@ -1,12 +1,12 @@
 namespace vox
 struct HudDrag {movable:bool=false, active:bool=false, dx:i32=0, dy:i32=0}
 fn hud_input(mut a:App,m:Msg)->bool needs {Win,std.sys.Fs} {
- if a.drag.active && (m.id==0x9215 || a.phase!=0 || a.page!=3 || !a.preview) {
+ if a.drag.active && (m.id==0x9215 || a.phase!=0 || a.page!=3 || !a.preview || a.cfg.cursor_meter) {
     a.drag.active=false
     if Win.GetCapture()==a.h {Win.ReleaseCapture()}
     save_preferences(mut a)
  }
- if m.h==a.hud && m.id==0x201 && a.phase==0 && a.preview && a.page==3 {
+ if m.h==a.hud && m.id==0x201 && a.phase==0 && a.preview && a.page==3 && !a.cfg.cursor_meter {
     let r:[i32;4]=[0,0,0,0]
     Win.GetWindowRect(a.hud,mut r)
     a.drag.dx=(r[2]-r[0])/2-signed_word(m.lp)

@@ -142,9 +142,9 @@ fn mods_action(mut a:App,id:i32) needs {Win,std.sys.Fs} {
     let sel=0i32
     for key in a.catalog.themes {
         if key==selected_theme(a) {sel=items.len().to_i32()}
-        items.push(theme_name(a,key).replace("&","&&"))
+        items.push(theme_name(a,key))
     }
-    let n=choose(a.h,items,sel)
+    let n=choose(a,items,sel,401)
     choose_theme(mut a,n)
     return
  }else if id>=410 && id<414 {

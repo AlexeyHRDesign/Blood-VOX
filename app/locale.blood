@@ -1,5 +1,5 @@
 namespace vox
-const LAST_LABEL:u64=194
+const LAST_LABEL:u64=204
 
 fn tr(language: i32, id: i32) -> str {
     match id {
@@ -155,9 +155,9 @@ fn tr(language: i32, id: i32) -> str {
         150 => match language { 1 => "Transcription model", 2 => "Модель транскрипції", _ => "Модель транскрипции" }
         151 => match language { 1 => "Add TinyASR model (.tzf)…", 2 => "Додати модель TinyASR (.tzf)…", _ => "Добавить модель TinyASR (.tzf)…" }
         152 => match language { 1 => "Cannot load this .tzf. The previous model is still active.", 2 => "Не вдалося завантажити .tzf. Попередня модель активна.", _ => "Не удалось загрузить .tzf. Работает прежняя модель." }
-        153 => match language { 1 => "Saved model unavailable. Using the default.", 2 => "Модель недоступна. Активна стандартна.", _ => "Модель недоступна. Используется стандартная." }
+        153 => match language { 1 => "Selected model unavailable. Using a fallback.", 2 => "Модель недоступна. Використовується резервна.", _ => "Модель недоступна. Используется резервная." }
         154 => match language { 1 => "Cannot open the mods folder", 2 => "Не вдалося відкрити папку mods", _ => "Не удалось открыть папку mods" }
-        155 => match language { 1 => "Default · en-ru-uk.tzf", 2 => "Стандартна · en-ru-uk.tzf", _ => "Стандартная · en-ru-uk.tzf" }
+        155 => match language { 1 => "RU-IT v2 · Default", 2 => "RU-IT v2 · За замовчуванням", _ => "RU-IT v2 · По умолчанию" }
         156 => match language { 1 => "Files refreshed", 2 => "Файли оновлено", _ => "Файлы обновлены" }
         157 => match language { 1 => "Icons", 2 => "Іконки", _ => "Иконки" }
         158 => match language { 1 => "Dictionary", 2 => "Словник", _ => "Словарь" }
@@ -197,6 +197,16 @@ fn tr(language: i32, id: i32) -> str {
         192 => match language { 1 => "Couldn’t open link", 2 => "Не вдалося відкрити посилання", _ => "Не удалось открыть ссылку" }
         193 => match language { 1 => "Check for updates manually. When a new version is available, VOX downloads it and waits for you to install it.", 2 => "Перевіряйте оновлення вручну. Якщо є нова версія, VOX завантажить її та зачекає на встановлення.", _ => "Проверяйте обновления вручную. Если есть новая версия, VOX скачает её и дождётся команды на установку." }
         194 => match language { 1 => "Restarting will clear the text in Try dictation. Restart now?", 2 => "Після перезапуску текст у редакторі зникне. Перезапустити зараз?", _ => "При перезапуске текст в редакторе VOX исчезнет. Перезапустить сейчас?" }
+        195 => match language { 1 => "Keep model in memory", 2 => "Тримати модель у пам’яті", _ => "Держать модель в памяти" }
+        196 => match language { 1 => "Ready between recordings", 2 => "Готова між записами", _ => "Модель готова между записями" }
+        197 => match language { 1 => "Unload after 30 seconds idle", 2 => "Вивантаження після 30 с простою", _ => "Выгрузка после 30 секунд простоя" }
+        198 => match language { 1 => "Recognition: CPU, 0 VRAM", 2 => "Розпізнавання: CPU, 0 VRAM", _ => "Распознавание: CPU, 0 VRAM" }
+        199 => match language { 1 => "App RAM ≈", 2 => "RAM програми ≈", _ => "RAM приложения ≈" }
+        200 => match language { 1 => "Island position", 2 => "Позиція острівця", _ => "Положение островка" }
+        201 => match language { 1 => "Bottom of screen", 2 => "Внизу екрана", _ => "Внизу экрана" }
+        202 => match language { 1 => "Near cursor", 2 => "Біля курсора", _ => "Рядом с курсором" }
+        203 => match language { 1 => "Show icon in dictation-ready fields", 2 => "Значок у полях, доступних для диктування", _ => "Значок в полях, доступных для диктовки" }
+        204 => match language { 1 => "Compact island follows the cursor", 2 => "Компактний острівець слідує за курсором", _ => "Компактный островок следует за курсором" }
         _ => ""
     }
 }

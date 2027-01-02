@@ -2,6 +2,7 @@ $ErrorActionPreference='Stop'
 Push-Location $PSScriptRoot
 try {
  $weights=@{
+   'TinyASR-RU-IT-v2.tzf'='4EDFACBFDCDC84450510B517172EF2244B6E1562EB85AFBCB9E7C2BA3F05C8A8'
    'en-ru-uk.tzf'='78AB8BFDF294829DCC804EC9403283BB9CE4E69483EA59812C49EA5934B7EE69'
    'silero_vad.onnx'='F6F4407B41E05E277E7F5CFD9B9AE957B1DFE763C6076A934734C0B448E09B31'
  }
@@ -14,7 +15,7 @@ try {
  if(Test-Path $zip){throw 'Use a new release filename or archive the old package first.'}
  $files=@(
    'VoxBlood.exe'
-   'models/en-ru-uk.tzf','models/silero_vad.onnx'
+   'models/TinyASR-RU-IT-v2.tzf','models/en-ru-uk.tzf','models/silero_vad.onnx'
    'licenses/TinyASR-LICENSE.txt','licenses/Blood-LICENSE.txt','licenses/Silero-VAD-LICENSE.txt','licenses/Tabler-LICENSE.txt'
  )
  foreach($f in $files){

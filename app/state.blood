@@ -3,15 +3,20 @@ namespace vox
 struct Settings {
  ui:i32=0, speech:i32=0, device:i32=0, shortcut:i32=4,
  overlay:i32=1, timer:i32=1, color:i32=0, size:i32=1,
- glass:i32=60, enabled:i32=1, live:i32=1, toggle_shortcut:bool=false, auto_download:bool=true
+ glass:i32=60, enabled:i32=1, live:i32=1, toggle_shortcut:bool=false, auto_download:bool=true, keep_model:bool=true, cursor_meter:bool=false, cursor_badge:bool=false
 }
 struct Target { id:i32, area:ui.Rect }
 
 test "old settings keep their shortcut and default to hold" {
  let cfg=std.json.decode<Settings>(r#"{"ui":2,"shortcut":119,"live":0}"#) ?? Settings {}
+ assert cfg.keep_model && !cfg.cursor_meter && !cfg.cursor_badge
  assert cfg.ui==2 && cfg.shortcut==119 && cfg.live==0 && !cfg.toggle_shortcut
  cfg.toggle_shortcut=true
+ cfg.keep_model=false
+ cfg.cursor_meter=true
+ cfg.cursor_badge=true
  let saved=std.json.decode<Settings>(std.json.encode(cfg)) ?? Settings {}
+ assert !saved.keep_model && saved.cursor_meter && saved.cursor_badge
  assert saved.toggle_shortcut && saved.shortcut==119 && saved.ui==2 && saved.live==0
 }
 struct Tabler { code:i32, size:i32, mask:Vec<u8> }
@@ -22,15 +27,15 @@ struct App {
  suspended:bool=false, forced:bool=false, sci:Vec<u64> = [], rule_top:u64=0, rule_mode:i32=0,
  safe:bool=false, fixture:bool=false, prefs_error:bool=false,
  languages:Vec<str> = [], active_model:str="",
- startup:bool=false, startup_note:i32=0, tray_retries:i32=0,
- snapshots:bool=true, reopen:bool=false,
- generation:u64=0, submitted:bool=false, hud_last:u64=0, hud_retry:u64=0, hud_frames:u64=0,
+ startup:bool=false, startup_note:i32=0, tray_retries:i32=0, taskbar_created:u32=0, splash:u64=0, model_idle:bool=false,
+ native_corners:bool=false, snapshots:bool=true, reopen:bool=false,
+ generation:u64=0, submitted:bool=false, hud_last:u64=0, hud_retry:u64=0, hud_frames:u64=0, badge_drawn:str="", hud_bounds:[i32;4]=[0,0,0,0],
  view:Canvas=Canvas {}, meter_view:Canvas=Canvas {}, logo:Vec<u8> = [],
  h:u64=0, panel:u64=0, rich:bool=false, edit:u64=0, hud:u64=0, term:u64=0, variants:u64=0, search:u64=0, font:u64=0,
  cfg:Settings=Settings {}, page:i32=1, phase:i32=0, engine:i32=11, status:i32=45,
  hover:i32=0, press:i32=0, preview:bool=false, binding:bool=false, dirty:bool=true, ico:u64=0, tray:bool=false, checked:u64=0, idle:Idle=Idle {}, mouse:bool=false, device_name:str="",
  demo:bool=false, testing:bool=false, ready:bool=false, scale:f32=1.0, ox:i32=0, oy:i32=0,
- hits:Vec<Target> = [], icons:Vec<Tabler> = [], devices:Vec<str> = [],
+ hits:Vec<Target> = [], menu_anchors:Vec<Target> = [], icons:Vec<Tabler> = [], devices:Vec<str> = [],
  root:str="", profile:str="", lex:Lex=Lex {}, sound:Sound=Sound {}, last:str="", key:i32=0,
  since:u64=0, pending_focus:u64=0, level:f32=0.0, source:i32=0, automation:u64=0, runtime:Vec<i32> = [], target:u64=0, top:u64=0, before:str="", first:u32=0, end:u32=0,
  selection:str="", audio_path:str="", draft:str="", value_draft:bool=false, blocked:bool=false

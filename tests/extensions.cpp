@@ -13,18 +13,35 @@ static void command(App& a,int id,int arg){
 static void pass(bool ok,const char* label){require(ok,label);cout<<"PASS "<<label<<endl;}
 int wmain(int argc,wchar_t** argv){
  try{
-  require(argc==2,"test directory");
+  bool upgrade=argc==3 && wstring(argv[2])==L"--upgrade";
+  require(argc==2 || upgrade,"test directory");
   fs::path dir=argv[1];
-  require(fs::exists(dir/L"models/broken.tzf")&&fs::exists(dir/L"fixture.txt"),"fixture");
+  require(fs::exists(dir/L"fixture.txt")&&(upgrade||fs::exists(dir/L"models/broken.tzf")),"fixture");
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   wstring desk=L"VoxExtensions-"+to_wstring(GetTickCount64());
   HDESK d=CreateDesktop(desk.c_str(),nullptr,nullptr,0,GENERIC_ALL,nullptr);
   require(d&&SetThreadDesktop(d),"private desktop");
   wstring args=L" --window --test-extensions --test-no-snapshots";
+  if(upgrade){
+   const bool custom=fs::exists(dir/L"test-extensions.json");
+   App a(2);a.start(desk,dir,args);
+   pass(bool(prop(a.h,L"model_custom"))==custom && !prop(a.h,L"model_original") && a.state(5)!=153,
+        custom?"saved third-party model retained":"legacy default switched to RU-IT v2");
+   return 0;
+  }
   RECT moved{},initial{};
   {
    App a(2);a.start(desk,dir,args);
    pass(prop(a.h,L"model_languages")==3&&a.state(9)==222,"base languages and two studio terms");
+   pass(!prop(a.h,L"model_custom"),"RU-IT v2 selected on first launch");
+   command(a,150,3);a.until([&]{return a.state(0)!=11;},"original model");
+   pass(prop(a.h,L"model_original")&&a.state(5)==45,"switch to original TinyASR");
+  }
+  {
+   App a(2);a.start(desk,dir,args);
+   pass(prop(a.h,L"model_original")&&a.state(5)!=153,"original selection persists");
+   command(a,150,0);a.until([&]{return a.state(0)!=11;},"RU-IT v2");
+   pass(!prop(a.h,L"model_custom")&&a.state(5)==45,"switch back to RU-IT v2");
    clickTest(a,92,352);
    pass(prop(a.h,L"mods_on")&&prop(a.h,L"mod_count")==2,"mods tab discovers files");
    clickTest(a,705,256);
@@ -83,6 +100,16 @@ int wmain(int argc,wchar_t** argv){
    pass(!prop(a.h,L"model_custom")&&a.state(0)==10&&a.state(5)==153,"missing model falls back at startup");
    command(a,150,0);a.until([&]{return a.state(0)==10;},"default");
    pass(a.state(5)==45,"restore built-in selection");
+  }
+  fs::rename(dir/L"models/TinyASR-RU-IT-v2.tzf",dir/L"missing.tzf");
+  {
+   App a(2);a.start(desk,dir,args);
+   pass(prop(a.h,L"model_original")&&a.state(5)==153,"legacy one-model installation uses original");
+  }
+  fs::rename(dir/L"missing.tzf",dir/L"models/TinyASR-RU-IT-v2.tzf");
+  {
+   App a(2);a.start(desk,dir,args);
+   pass(!prop(a.h,L"model_custom")&&a.state(5)!=153,"RU-IT v2 restored without overriding saved choice");
   }
   return 0;
  }catch(exception& e){cerr<<"FAIL "<<e.what()<<endl;return 1;}

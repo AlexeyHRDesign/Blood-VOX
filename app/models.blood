@@ -1,9 +1,23 @@
 namespace vox
 
+// Keep bundled selections portable. Empty is the default, including old profiles.
+const DEFAULT_TZF:str="TinyASR-RU-IT-v2.tzf"
+const ORIGINAL_TZF:str="en-ru-uk.tzf"
+fn model_file(root:str,id:str)->str {
+ if id=="" {return "${root}models/$DEFAULT_TZF"}
+ if id==ORIGINAL_TZF {return "${root}models/$ORIGINAL_TZF"}
+ id.clone()
+}
+fn model_id(root:str,path:str)->str needs {Win} {
+ if path=="" || path==ORIGINAL_TZF {return path.clone()}
+ let key=fold(path.replace("\\","/"))
+ if key==fold(model_file(root,"")) {return ""}
+ if key==fold(model_file(root,ORIGINAL_TZF)) {return ORIGINAL_TZF}
+ path.clone()
+}
 // The worker owns the current decoder until a replacement passes a session probe.
-fn bundled(root:str)->str {"${root}models/en-ru-uk.tzf"}
 fn usable_model(root:str,file:str,mut codes:Vec<str>)->u64 needs {Win} {
- let path=if file=="" {bundled(root)}else{file.clone()}
+ let path=model_file(root,file)
  if !fold(path).ends_with(".tzf") || path.contains("\0") {return 0}
  let err=Vec.filled<u8>(512,0)
  let candidate=Win.tinyasr_load_file(z(path),z("${root}models/silero_vad.onnx"),mut err,512)
@@ -27,15 +41,28 @@ fn usable_model(root:str,file:str,mut codes:Vec<str>)->u64 needs {Win} {
 }
 fn change_model(mut d:Decoder,c:Client,h:u64,path:str,switching:bool) needs {Win} {
  let languages:Vec<str> = []
- let candidate=usable_model(d.root,path,mut languages)
+ let selected=model_id(d.root,path)
+ let candidate=usable_model(d.root,selected,mut languages)
  let rejected=candidate==0
- if rejected && d.sound.model==0 && path!="" {candidate=usable_model(d.root,"",mut languages)}
+ // A 0.3.3 updater only extracts the original TZF. Keep that installation usable.
+ if rejected && !switching {
+    if selected!="" {
+        candidate=usable_model(d.root,"",mut languages)
+        if candidate!=0 {selected=""}
+    }
+    if candidate==0 && selected!=ORIGINAL_TZF {
+        selected=ORIGINAL_TZF
+        candidate=usable_model(d.root,selected,mut languages)
+    }
+ }
  if candidate!=0 {
     if d.sound.model!=0 {Win.tinyasr_free(d.sound.model)}
     d.sound.model=candidate
+    d.model_path=selected.clone()
  }
+ report_model_residency(d,h)
  let status=if d.sound.model==0 {19}else{10}
- notify(c,h,Reply {status,thread:Win.ThreadId(),value:if rejected {""}else{path.clone()},languages:move languages,rejected,switching})
+ notify(c,h,Reply {status,thread:Win.ThreadId(),value:d.model_path.clone(),languages:move languages,rejected,switching})
 }
 fn speech_code(a:App)->str {
  let preferred=if a.prefs.language!="" {a.prefs.language.clone()}else{match a.cfg.speech {1=>"en",2=>"uk",_=>"ru"}}
@@ -58,7 +85,7 @@ fn model_ready(mut a:App,reply:Reply) needs {Win,std.sys.Fs} {
  }
  if reply.switching {
     a.prefs.model=a.active_model.clone()
-    if a.active_model!="" && !a.prefs.paths.contains(a.active_model) {a.prefs.paths.push(a.active_model.clone())}
+    if a.active_model!="" && a.active_model!=ORIGINAL_TZF && !a.prefs.paths.contains(a.active_model) {a.prefs.paths.push(a.active_model.clone())}
     a.status=45
     save_preferences(mut a)
  }
@@ -72,7 +99,7 @@ fn select_model(mut a:App,c:Client,file:str) needs {Win} {
 }
 fn model_title(a:App)->str {
  if a.engine==11 {return label(a,11)}
- if a.active_model=="" {return "en-ru-uk.tzf"}
+ if a.active_model=="" {return "RU-IT v2"}
  let parts=a.active_model.replace("\\","/").split("/")
  parts[parts.len()-1].clone()
 }
@@ -85,7 +112,7 @@ fn select_language(mut a:App) needs {Win,std.sys.Fs} {
     items.push(language_name(a,code))
  }
  if items.is_empty() {return}
- let i=choose(a.h,items,sel)
+ let i=choose(a,items,sel,7)
  if i<0 {return}
  let code=a.languages[i.to_u64()].clone()
  a.cfg.speech=match code {"en"=>1,"uk"=>2,_=>0}
@@ -96,29 +123,40 @@ fn select_language(mut a:App) needs {Win,std.sys.Fs} {
 fn model_menu(mut a:App,c:Client,add:bool) needs {Win,std.sys.Fs} {
  if a.engine==11 {return}
  if !add {
-    let paths:Vec<str> = [""].to_vec()
-    let names=[label(a,155)].to_vec()
+    let paths:Vec<str> = ["",ORIGINAL_TZF].to_vec()
+    let names=[label(a,155),ORIGINAL_TZF].to_vec()
     let files=std.sys.Fs.list("${a.root}models") ?? []
     let choices:Vec<str> = []
     for f in files {
-        if f.kind==.File && fold(f.name).ends_with(".tzf") && fold(f.name)!="en-ru-uk.tzf" {choices.push("${a.root}models/${f.name}")}
+        if f.kind==.File && fold(f.name).ends_with(".tzf") {
+            let id=model_id(a.root,"${a.root}models/${f.name}")
+            if !paths.contains(id) {choices.push(id)}
+        }
     }
     choices.sort()
-    for path in a.prefs.paths {if !choices.contains(path){choices.push(path.clone())}}
-    let selected=0i32
+    for path in a.prefs.paths {
+        let id=model_id(a.root,path)
+        if !paths.contains(id) && !choices.contains(id) {choices.push(id)}
+    }
+    let selected=if a.active_model==ORIGINAL_TZF {1i32}else{0i32}
     for path in choices {
         if path==a.active_model {selected=paths.len().to_i32()}
         paths.push(path.clone())
         let shown=if path.starts_with("${a.root}models/") {path[a.root.len()+7..].clone()}else{path.clone()}
-        names.push(shown.replace("&","&&"))
+        names.push(shown)
     }
     names.push(label(a,151))
-    let n=choose(a.h,names,selected)
+    let n=choose(a,names,selected,150)
     if n<0 {return}
     if n.to_u64()<paths.len() {select_model(mut a,c,paths[n.to_u64()].clone());return}
  }
  let path=dialog(a.h,3).replace("\\","/")
  if path=="" {return}
- let file=if fold(path)==fold(bundled(a.root)) {""}else{path.clone()}
- select_model(mut a,c,file)
+ select_model(mut a,c,path)
+}
+
+test "built-in model paths follow the portable installation" {
+ assert model_file("C:/VOX/","")=="C:/VOX/models/TinyASR-RU-IT-v2.tzf"
+ assert model_file("D:/VOX/",ORIGINAL_TZF)=="D:/VOX/models/en-ru-uk.tzf"
+ assert model_file("D:/VOX/","E:/custom/en-ru-uk.tzf")=="E:/custom/en-ru-uk.tzf"
 }

@@ -42,28 +42,37 @@ fn pick(mut a:App,c:Client,id:i32) needs {Win,Com,std.sys.Fs} {
         a.devices=devices()
         let items=[label(a,12)].to_vec()
         for s in a.devices {items.push(s.clone())}
-        let n=choose(a.h,items,a.cfg.device)
+        let n=choose(a,items,a.cfg.device,id)
         if n>=0 {a.cfg.device=n;a.device_name=if n>0 {items[n.to_u64()].clone()}else{""}}
     }
     23 | 35=>{
         let b:i32=if id==35 {54}else{71}
-        let n=choose(a.h,[label(a,b),label(a,b+1),label(a,b+2)].to_vec(),if id==23 {a.cfg.ui}else{a.cfg.size})
+        let n=choose(a,[label(a,b),label(a,b+1),label(a,b+2)].to_vec(),if id==23 {a.cfg.ui}else{a.cfg.size},id)
         if n>=0 {if id==23 {a.cfg.ui=n;let _=Win.SendText(a.search,5377,1,wide(label(a,83)))}else{a.cfg.size=n}}
     }
     24=>{
-        let n=choose(a.h,[label(a,13),label(a,26)].to_vec(),yes(a.cfg.shortcut!=4))
+        let n=choose(a,[label(a,13),label(a,26)].to_vec(),yes(a.cfg.shortcut!=4),id)
         if n==0 {shortcut(mut a,4)}else if n==1 {Win.SetFocus(a.h);a.binding=true}
     }
     60=>shortcut(mut a,4)
     390 | 391=>a.cfg.toggle_shortcut=id==391
     392=>{toggle_startup(mut a);return}
     98=>a.cfg.live=1-a.cfg.live
+    393=>{
+        if !a.cfg.keep_model && !enqueue(c,Request {kind:WAKE_MODEL,generation:0}) {a.status=50;return}
+        a.cfg.keep_model= !a.cfg.keep_model
+    }
     32=>a.cfg.overlay=1-a.cfg.overlay
     33=>a.cfg.timer=1-a.cfg.timer
     37=>a.preview=!a.preview
+    200=>{
+        let mode=choose(a,[label(a,201),label(a,202)].to_vec(),yes(a.cfg.cursor_meter),id)
+        if mode>=0 {a.cfg.cursor_meter=mode==1}
+    }
+    203=>{a.cfg.cursor_badge= !a.cfg.cursor_badge;a.idle.refresh=true}
     380 | 381 | 382 | 383=>a.cfg.color=id-380
     36=>{
-        let n=choose(a.h,["20 %","40 %","60 %","80 %","100 %"].to_vec(),a.cfg.glass/20-1)
+        let n=choose(a,["20 %","40 %","60 %","80 %","100 %"].to_vec(),a.cfg.glass/20-1,id)
         if n>=0 {a.cfg.glass=20*(n+1)}
     }
     _=>return
@@ -139,6 +148,10 @@ fn handle(mut a:App,c:Client,m:Msg)->bool needs {Win,Com,std.sys.Fs} {
     if a.binding || m.wp==27 || (a.page==77 && a.lex.mode>=2 && (m.wp==9 || m.wp==13)) {key_down(mut a,c,m.wp.to_i32());return true}
  }
  if m.h==a.h {
+    if a.taskbar_created!=0 && m.id==a.taskbar_created {
+        recover_tray(mut a)
+        return true
+    }
     match m.id {
         0x200 | 0x201 | 0x202=>pointer(mut a,c,m)
         0x2a3=>{a.hover=0;a.dirty=true}
@@ -154,10 +167,12 @@ fn handle(mut a:App,c:Client,m:Msg)->bool needs {Win,Com,std.sys.Fs} {
             return true
         }
         0x8061=>return true
-        0x8060=>{poll_replies(mut a,c);return true}
+        0x8060=>{poll_replies(mut a,c);a.dirty=true;return true}
         0x113=>{
             if m.wp==1 {tick(mut a,c)}
             else if m.wp==4 {release_done(mut a)}
+            else if m.wp==5 {close_splash(mut a)}
+            else if m.wp==6 {queue_model_sleep(mut a,c)}
             else if m.wp==3 {
                 Win.KillTimer(a.h,3)
                 if a.idle.mode!=0 {refresh_input(mut a,false)}
@@ -204,8 +219,8 @@ fn handle(mut a:App,c:Client,m:Msg)->bool needs {Win,Com,std.sys.Fs} {
                 if m.wp==23 && m.lp<3 {a.cfg.ui=m.lp.to_i32()}
                 if m.wp==104 {stop(mut a,c,true)}
                 if a.fixture && m.wp==401 && m.lp<4 {choose_theme(mut a,m.lp.to_i32())}
-                if a.fixture && m.wp==150 && m.lp<3 {
-                    let file=match m.lp {0=>"",1=>"${a.root}models/пример.tzf",_=>"${a.root}models/broken.tzf"}
+                if a.fixture && m.wp==150 && m.lp<4 {
+                    let file=match m.lp {0=>"",1=>"${a.root}models/пример.tzf",3=>model_file(a.root,ORIGINAL_TZF),_=>"${a.root}models/broken.tzf"}
                     select_model(mut a,c,file)
                 }
                 if a.fixture && m.wp==430 {save_rule(mut a,"sample.exe",1)}
@@ -219,7 +234,7 @@ fn handle(mut a:App,c:Client,m:Msg)->bool needs {Win,Com,std.sys.Fs} {
             if m.lp==0x205 || m.lp==0x7b {
                 let list=[label(a,28),label(a,if a.cfg.enabled==1 {29}else{30}),label(a,31)].to_vec()
                 if a.last!="" {list.push(label(a,47));list.push(label(a,174))}
-                match choose(a.h,list,-1) {
+                match choose(a,list,-1,0) {
                     0=>request_open(mut a)
                     1=>pick(mut a,c,4)
                     2=>return false

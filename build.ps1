@@ -18,6 +18,11 @@ try {
  Copy-Item resources/licenses/Silero-VAD-LICENSE.txt,resources/licenses/Tabler-LICENSE.txt dist/licenses -Force
  node tests/assets.cjs
  if($LASTEXITCODE){throw 'Assets'}
+ $version=(Get-Content build/assets/version.txt -Raw).Trim()
+ if($version -notmatch '^\d+\.\d+\.\d+$'){throw 'Invalid Windows version metadata'}
+ $number=$version.Replace('.',',')+',0'
+ rc.exe /nologo "/dVOX_VERSION_NUMBER=$number" ('/dVOX_VERSION_TEXT="'+$version+'"') /fo build/assets/version.res resources/VoxVersion.rc
+ if($LASTEXITCODE){throw 'Version metadata'}
  Set-Location app
  blood.exe --version
  if($Fetch){blood.exe pkg fetch; if($LASTEXITCODE){throw 'Cannot fetch locked UI dependencies'}}
@@ -45,6 +50,7 @@ try {
  Copy-Item "$stage/validation.txt" build/validation.txt -Force
  if(!$report.StartsWith('OK ')){throw "Catalog mismatch $report"}
  Write-Output $report
+ if((Get-Item "$stage/VoxBlood.exe").VersionInfo.FileDescription -ne 'BloodVox'){throw 'Missing process display name'}
  if($StageOnly){ Write-Output (Resolve-Path "$stage\VoxBlood.exe").Path }
  else{ Copy-Item "$stage\VoxBlood.exe" dist -Force }
 }finally{Pop-Location}

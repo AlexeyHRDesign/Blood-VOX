@@ -34,6 +34,7 @@ fn run(mut a:App,args:Vec<str>) needs {Win,Com,std.sys.Fs,std.tasks.Tasks} {
     return
  }
  let hidden=tray_only || !args.contains("--window")
+ finish_legacy_update(a.root)
  load_settings(mut a)
  if args.contains("--show-about") {a.page=176}
  load_preferences(mut a)
@@ -89,13 +90,17 @@ fn window_loop(mut a:App,c:Client,module:u64,device:u64,hidden:bool) needs {Win,
  poll_replies(mut a,c)
  let k=if a.cfg.enabled==1 {a.cfg.shortcut}else{4}
  if !bind(mut a,k) {a.status=42}
- tray(mut a,false)
- if !hidden {restore(a)}else if !a.testing && !a.tray {
-    // Explorer may still be starting at sign-in. Keep servicing speech while waiting.
-    a.tray_retries=15
-    if Win.SetTimer(a.h,2,1000,0)==0 {a.tray_retries=0;request_open(mut a)}
+ if !a.testing {
+    a.taskbar_created=Win.RegisterWindowMessageW(wide("TaskbarCreated"))
+    Win.SetPropA(a.h,b"taskbar_created\0",a.taskbar_created.to_u64())
  }
- if !a.testing {restore_release(mut a)}
+ if !hidden {restore(a)}
+ recover_tray(mut a)
+ if !a.testing {
+    a.splash=Win.startup_splash(a.h)
+    if a.splash!=0 && Win.SetTimer(a.h,5,1250,0)==0 {close_splash(mut a)}
+    restore_release(mut a)
+ }
  a.idle.callback=Win.GetProcAddress(module,b"vox_focus\0")
  let h=a.h
  let quit=if a.testing {0u64}else{Win.CreateEventW(0,1,0,0)}
@@ -116,6 +121,8 @@ fn window_loop(mut a:App,c:Client,module:u64,device:u64,hidden:bool) needs {Win,
  if change!=0 {Win.CloseHandle(change)}
  if quit!=0 {Win.CloseHandle(quit)}
  if a.release.process!=0 {Win.KillTimer(a.h,4);Win.CloseHandle(a.release.process)}
+ close_splash(mut a)
+ Win.KillTimer(a.h,6)
  Win.KillTimer(a.h,1)
  if a.tray_retries>0 {Win.KillTimer(a.h,2)}
  stop(mut a,c,true)

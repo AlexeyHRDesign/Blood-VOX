@@ -8,7 +8,7 @@ try {
  $test=Join-Path $dir 'dist'
  New-Item -ItemType Directory -Path "$test\models","$dir\build" | Out-Null
  Copy-Item -LiteralPath $Exe -Destination "$test\VoxBlood.exe"
- Copy-Item -LiteralPath 'dist\models\en-ru-uk.tzf','dist\models\silero_vad.onnx' -Destination "$test\models"
+ Copy-Item -LiteralPath 'dist\models\TinyASR-RU-IT-v2.tzf','dist\models\en-ru-uk.tzf','dist\models\silero_vad.onnx' -Destination "$test\models"
  Copy-Item -LiteralPath 'dist\models\en-ru-uk.tzf' -Destination "$test\models\пример.tzf"
  Copy-Item -LiteralPath examples/mods -Destination $test -Recurse
  Copy-Item -LiteralPath build/ru.wav -Destination "$dir\build"

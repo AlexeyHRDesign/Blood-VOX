@@ -3,7 +3,7 @@ namespace vox
 // Only replace files shipped in the portable package. Mods, custom models and
 // user data do not participate in the transaction.
 fn shipped_files()->Vec<str> {
- ["models/en-ru-uk.tzf","models/silero_vad.onnx","licenses/Blood-LICENSE.txt","licenses/TinyASR-LICENSE.txt","licenses/Tabler-LICENSE.txt","licenses/Silero-VAD-LICENSE.txt","VoxBlood.exe"].to_vec()
+ ["models/$DEFAULT_TZF","models/$ORIGINAL_TZF","models/silero_vad.onnx","licenses/Blood-LICENSE.txt","licenses/TinyASR-LICENSE.txt","licenses/Tabler-LICENSE.txt","licenses/Silero-VAD-LICENSE.txt","VoxBlood.exe"].to_vec()
 }
 fn regular_file(path:str)->bool needs {Win} {
  let flags=Win.GetFileAttributesW(wide(path))
@@ -16,6 +16,58 @@ fn native_command(exe:str,args:str,dir:str)->bool needs {Win} {
  let code=1u32
  Win.WaitForSingleObject(p,60000)==0 && Win.GetExitCodeProcess(p,mut code)!=0 && code==0
 }
+fn unpack_files(dir:str,stage:str,files:Vec<str>)->bool needs {Win} {
+ let system=Vec.filled<u16>(32768,0)
+ if Win.GetSystemDirectoryW(mut system,32768)==0 {return false}
+ let tar=text(system)
+ let args="-xf update.zip -C \"$stage\" --strip-components 1"
+ for file in files {args.push(" \"VOX Blood D3D12/$file\"")}
+ native_command("$tar/tar.exe",args,dir)
+}
+// 0.3.3 calls the staged EXE with --verify before committing its seven files.
+// Hold the extra model outside both installs until the NEW executable starts.
+fn update_parent(root:str)->str {
+ if !root.ends_with("/") {return ""}
+ let i=root.len()-1
+ while i>0 && root.byte(i-1)!=47 {i-=1}
+ let name=root[i..root.len()-1].clone()
+ if !root[..i].ends_with("/.vox-update/") || !name.starts_with("new-") {return ""}
+ if (std.num.parse_u64(name[4..]) ?? 0)==0 {return ""}
+ root[..i-1].clone()
+}
+fn valid_ru_it(path:str)->bool needs {Win,std.sys.Fs} {
+ regular_file(path) && digest_ok(read(path),ReleaseInfo {size:38257705,digest:"sha256:4edfacbfdcdc84450510b517172ef2244b6e1562eb85afbcb9e7c2ba3f05c8a8"})
+}
+fn verify_update_models(root:str,version:str)->bool needs {Win,std.sys.Fs} {
+ let dir=update_parent(root)
+ if dir=="" {return true}
+ let path=model_file(root,"")
+ if regular_file(path) {return valid_ru_it(path)}
+ let info=load_release(dir)
+ if info.status!=185 || info.version!=version || (Win.GetFileAttributesW(wide(dir)) & 0x400)!=0 {return false}
+ if (Win.GetFileAttributesW(wide("${root}models")) & 0x400)!=0 {return false}
+ if !regular_file("$dir/update.zip") || !digest_ok(read("$dir/update.zip"),info) {return false}
+ if !unpack_files(dir,root[..root.len()-1].clone(),["models/$DEFAULT_TZF"].to_vec()) || !valid_ru_it(path) {return false}
+ Win.MoveFileExW(wide(path),wide("$dir/$DEFAULT_TZF.pending"),9)!=0
+}
+fn finish_legacy_update(root:str) needs {Win,std.sys.Fs} {
+ let dir=release_dir(root)
+ let pending="$dir/$DEFAULT_TZF.pending"
+ if !regular_file(pending) || (Win.GetFileAttributesW(wide(dir)) & 0x400)!=0 {return}
+ if (Win.GetFileAttributesW(wide("${root}models")) & 0x400)!=0 {return}
+ let dst=model_file(root,"")
+ if valid_ru_it(dst) {let _=Win.DeleteFileW(wide(pending));return}
+ if valid_ru_it(pending) {
+    // Never overwrite an existing user file on the legacy upgrade path.
+    let _=Win.MoveFileExW(wide(pending),wide(dst),8)
+ }
+}
+test "only the installer staging folder accepts a legacy model" {
+ assert update_parent("C:/VOX/.vox-update/new-123/")=="C:/VOX/.vox-update"
+ assert update_parent("C:/VOX/build/new-123/")==""
+ assert update_parent("C:/VOX/.vox-update/previous/")==""
+ assert update_parent("C:/VOX/.vox-update/new-invalid/")==""
+}
 fn extract_release(dir:str,stage:str,info:ReleaseInfo,current:str)->bool needs {Win,std.sys.Fs} {
  if info.status!=185 || version_code(info.version)<=version_code(current) {return false}
  // Re-check the published digest before executing anything from local storage.
@@ -23,12 +75,7 @@ fn extract_release(dir:str,stage:str,info:ReleaseInfo,current:str)->bool needs {
  if remote.status!=191 || remote.version!=info.version || remote.digest!=info.digest {return false}
  if !regular_file("$dir/update.zip") || !digest_ok(read("$dir/update.zip"),remote) {return false}
  if Win.CreateDirectoryW(wide(stage),0)==0 {return false}
- let system=Vec.filled<u16>(32768,0)
- if Win.GetSystemDirectoryW(mut system,32768)==0 {return false}
- let tar=text(system)
- let args="-xf update.zip -C \"$stage\" --strip-components 1"
- for file in shipped_files() {args.push(" \"VOX Blood D3D12/$file\"")}
- if !native_command("$tar/tar.exe",args,dir) {return false}
+ if !unpack_files(dir,stage,shipped_files()) {return false}
  for file in shipped_files() {if !regular_file("$stage/$file") {return false}}
  for sub in ["models","licenses"] {
     if (Win.GetFileAttributesW(wide("$stage/$sub")) & 0x400)!=0 {return false}
@@ -46,8 +93,16 @@ fn replace_release(root:str,stage:str,backup:str)->bool needs {Win} {
  }
  let files=shipped_files()
  let n=0u64
+ let added_default=false
  for file in files {
     let dst="$root/$file"
+    // Upgrades from a single-model installation have no old RU-IT file to back up.
+    if file=="models/$DEFAULT_TZF" && Win.GetFileAttributesW(wide(dst))==0xffffffff && Win.GetLastError()==2 {
+        if Win.MoveFileExW(wide("$stage/$file"),wide(dst),8)==0 {break}
+        added_default=true
+        n+=1
+        continue
+    }
     if !regular_file(dst) || Win.MoveFileExW(wide(dst),wide("$backup/$file"),9)==0 {break}
     n+=1
     if Win.MoveFileExW(wide("$stage/$file"),wide(dst),8)==0 {break}
@@ -56,6 +111,10 @@ fn replace_release(root:str,stage:str,backup:str)->bool needs {Win} {
  while n>0 {
     n-=1
     let file=files[n]
+    if added_default && file=="models/$DEFAULT_TZF" {
+        let _=Win.MoveFileExW(wide("$root/$file"),wide("$stage/$file"),8)
+        continue
+    }
     let _=Win.MoveFileExW(wide("$backup/$file"),wide("$root/$file"),9)
  }
  false

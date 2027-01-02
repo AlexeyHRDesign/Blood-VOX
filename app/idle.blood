@@ -5,7 +5,7 @@ namespace vox
 // 2 also tracks editable focus for middle-button activation.
 struct Idle {
  mode:i32=-1, interval:u32=0, refresh:bool=false,
- callback:u64=0, foreground:u64=0, focus:u64=0, change:u64=0
+ badge_top:u64=0, callback:u64=0, foreground:u64=0, focus:u64=0, change:u64=0
 }
 fn watch_mode(ready:bool,middle:bool,rules:bool)->i32 {
  if !ready {0}else if middle {2}else if rules {1}else{0}
@@ -29,9 +29,10 @@ fn refresh_input(mut a:App,settle:bool) needs {Win,Com} {
  if a.idle.mode==2 {
     a.top=top
     a.forced=a.rule_mode==1
-    let input=if top!=0 && a.rule_mode==0 {input_target(a)}else{InputTarget {}}
-    let allowed=top!=0 && (a.rule_mode==1 || input.field!=0 || !input.runtime.is_empty())
-    arm_mouse(a,if allowed {top}else{0})
+    let input=if top!=0 && a.rule_mode!=2 && (!a.forced || a.cfg.cursor_badge) {input_target(a)}else{InputTarget {}}
+    let writable=input.field!=0 || !input.runtime.is_empty()
+    arm_mouse(a,if a.key==4 && (a.forced || writable) {top}else{0})
+    set_badge_target(mut a,if a.cfg.cursor_badge && writable && !a.suspended && a.key!=0 {top}else{0})
  }
  // Retry once after focus settles. Periodic checks are reserved for failed
  // Windows subscriptions or a shortcut that another app still owns.
@@ -40,16 +41,14 @@ fn refresh_input(mut a:App,settle:bool) needs {Win,Com} {
     let _=Win.SetTimer(a.h,3,if fallback {500}else{150},0)
  }
 }
+fn set_badge_target(mut a:App,top:u64) {
+ if a.idle.badge_top==top {return}
+ a.idle.badge_top=top
+ a.dirty=true
+}
 fn schedule_input(mut a:App) needs {Win,Com} {
- let preview=a.preview && Win.IsWindowVisible(a.h)!=0 && Win.IsIconic(a.h)==0
- let interval=activity_interval(a.phase!=0 || preview,a.meter_view.gpu!=0)
- if interval!=a.idle.interval {
-    if interval==0 {Win.KillTimer(a.h,1)}
-    else {let _=Win.SetTimer(a.h,1,interval,0)}
-    a.idle.interval=interval
- }
  let ready= !a.testing && a.cfg.enabled==1 && a.engine==10 && a.phase==0 && !a.binding
- let mode=watch_mode(ready,a.key==4,!a.prefs.rules.is_empty() || a.suspended)
+ let mode=watch_mode(ready,a.key==4 || a.cfg.cursor_badge,!a.prefs.rules.is_empty() || a.suspended)
  if mode!=a.idle.mode {
     stop_watching(mut a)
     a.idle.mode=mode
@@ -59,12 +58,20 @@ fn schedule_input(mut a:App) needs {Win,Com} {
     }
     a.idle.refresh=true
  }
- if interval==28 && a.phase==1 && a.source==1 && a.cfg.toggle_shortcut {
+ if mode!=2 {set_badge_target(mut a,0)}
+ if a.phase==1 && a.source==1 && a.cfg.toggle_shortcut {
     arm_mouse(a,a.top)
  }else if mode!=2 && a.idle.refresh {arm_mouse(a,0)}
  if a.idle.refresh {
     a.idle.refresh=false
     if mode!=0 {refresh_input(mut a,true)}
+ }
+ let preview=a.preview && Win.IsWindowVisible(a.h)!=0 && Win.IsIconic(a.h)==0
+ let interval=activity_interval(a.phase!=0 || preview || a.idle.badge_top!=0,a.meter_view.gpu!=0)
+ if interval!=a.idle.interval {
+    if interval==0 {Win.KillTimer(a.h,1)}
+    else {let _=Win.SetTimer(a.h,1,interval,0)}
+    a.idle.interval=interval
  }
 }
 

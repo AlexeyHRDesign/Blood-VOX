@@ -46,7 +46,7 @@ try {
     if($Scintilla -or $Live){$w=$w.Replace('Win.GetForegroundWindow()','fixture_top()')}
     [IO.File]::WriteAllText($watch,$w)
     [IO.File]::WriteAllText($path,$s)
-    Copy-Item -LiteralPath 'dist\models\en-ru-uk.tzf','dist\models\silero_vad.onnx' -Destination "$dir\dist\models"
+    Copy-Item -LiteralPath 'dist\models\TinyASR-RU-IT-v2.tzf','dist\models\en-ru-uk.tzf','dist\models\silero_vad.onnx' -Destination "$dir\dist\models"
     Copy-Item -LiteralPath build/ru.wav -Destination "$dir\build"
     Copy-Item -LiteralPath build/assets -Destination "$dir\dist" -Recurse
     Copy-Item -LiteralPath $NotepadPlusPlus -Destination "$dir\npp\notepad++.exe"
